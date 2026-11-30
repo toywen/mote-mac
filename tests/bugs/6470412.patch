@@ -1,0 +1,17 @@
+diff --git a/src/main/sync.ts b/src/main/sync.ts
+index 9892720..5300fe0 100644
+--- a/src/main/sync.ts
++++ b/src/main/sync.ts
+@@ -583,10 +583,8 @@ export class Sync {
+     if (remote.hash !== null && isNote(path)) {
+       const merged = await this.mergeNote(base!, bytes, remote.hash)
+       if (merged === null) return this.conflictCopy(path, bytes, remote.hash, remote.seq)
+-      if (!merged.equals(bytes)) {
+-        const written = await this.vault.writeFile(disk(path), merged, diskHash(local!))
+-        if (!written.ok) return
+-      }
++      const written = await this.vault.writeFile(disk(path), merged, diskHash(local!))
++      if (!written.ok) return
+     }
+     // The remote state becomes the base, so the push commits what is on disk on top of it.
+     this.record(path, remote.hash, remote.seq)
