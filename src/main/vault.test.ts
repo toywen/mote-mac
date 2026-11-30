@@ -232,6 +232,36 @@ describe('a note whose bytes are not UTF-8', () => {
       .map((text) => Buffer.from(text, 'latin1'))
   )
 
+  const sha = (bytes: Buffer): ContentHash =>
+    createHash('sha256').update(bytes).digest('hex') as ContentHash
+
+  it('d7405e3: whatever bytes mote writes to a note, a subscriber hears the write', async () => {
+    const { heard } = await listen()
+    let run = 0
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.record({ bytes: noteBytes, over: fc.boolean() }), {
+          minLength: 1,
+          maxLength: 4
+        }),
+        async (writes) => {
+          run++
+          const paths = writes.map((_, i) => p(`a${run}-${i}.md`))
+          await Promise.all(
+            writes.map(async ({ bytes, over }, i) => {
+              const old = over ? Buffer.from('old\n') : null
+              if (old) expect(await vault.writeFile(paths[i], old, null)).toEqual({ ok: true })
+              expect(await vault.writeFile(paths[i], bytes, old && sha(old))).toEqual({ ok: true })
+              heard.delete(paths[i])
+            })
+          )
+          await reaches(heard, paths, 'the subscriber')
+        }
+      ),
+      { numRuns: 20 }
+    )
+  }, 60_000)
+
   it('5ab5f43: after mote saves a note, any change another program makes to it reaches the renderer and a subscriber', async () => {
     const { heard, told } = await listen()
     let run = 0
