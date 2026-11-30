@@ -156,6 +156,10 @@ function note(parts: Block[]): { doc: string; lines: Line[] } {
   return { doc: lines.map((line) => line.source).join('\n'), lines }
 }
 
+// The rows of each table in the blocks, in order.
+const tablesIn = (parts: Block[]): string[][] =>
+  parts.flatMap((block) => (block.table ? [block.table] : []))
+
 // Each list line's number with what it shows, as the note text says it should.
 const wanted = (lines: Line[]): [number, string][] =>
   lines.flatMap((line, i) => (line.shows === undefined ? [] : [[i + 1, line.shows]]))
@@ -181,9 +185,26 @@ describe('live preview', () => {
           const { doc, lines } = note(parts)
           open(view, doc, anchor, head)
           expect(drawn(view, lines)).toEqual(wanted(lines))
-          expect(tables(view)).toEqual(parts.flatMap((block) => (block.table ? [block.table] : [])))
+          expect(tables(view)).toEqual(tablesIn(parts))
         }
       )
+    )
+  })
+
+  it('188f1f4: a table renders wherever it is and wherever the selection is, the top of the note included', async () => {
+    const view = await editor()
+    const text = fc.oneof(blocks.paragraph, blocks.heading, blocks.quote, blocks.list, blocks.code)
+    const around = fc.array(text, { maxLength: 2 })
+    // A table may also sit in a quote, where it stays in its line after the `>` marks.
+    const quoted = fc.tuple(table, fc.boolean()).map(([block, quote]): Block => {
+      if (!quote) return block
+      return { ...block, lines: block.lines.map((line) => ({ source: `> ${line.source}` })) }
+    })
+    fc.assert(
+      fc.property(around, quoted, around, offset, offset, (before, table, after, anchor, head) => {
+        open(view, note([...before, table, ...after]).doc, anchor, head)
+        expect(tables(view)).toEqual([table.table])
+      })
     )
   })
 })

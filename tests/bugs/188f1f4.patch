@@ -1,0 +1,14 @@
+diff --git a/src/renderer/src/editor/tables.ts b/src/renderer/src/editor/tables.ts
+index 2b1b725..c163ceb 100644
+--- a/src/renderer/src/editor/tables.ts
++++ b/src/renderer/src/editor/tables.ts
+@@ -303,8 +303,7 @@ const table: Renderer = (node, cx) => {
+   return [
+     {
+       // A table keeps its widget in both modes: its cells are edited in place.
+-      reveal: { from, to },
+-      neverReveal: true,
++      reveal: { from: 0, to: 0 },
+       always: [],
+       concealed: [Decoration.replace({ widget, block }).range(from, to)],
+       block: true
