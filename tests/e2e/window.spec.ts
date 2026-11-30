@@ -111,7 +111,7 @@ const urlPath = fc
   })
   .map((segments) => segments.map(encodeURIComponent).join('/'))
 
-test('753ba14-navigate: no navigation the page starts takes the window off mote', async () => {
+test('753ba14-navigate, bbc644b: no navigation the page starts takes the window off mote', async () => {
   // A passing run takes about 5 s. Shrinking a counterexample reloads mote many times.
   test.slow()
   // A page on this machine, so a navigation that gets through loads without the network.
