@@ -138,7 +138,7 @@ async function fakeDeepSeek(): Promise<{ server: Server; url: string }> {
   return { server, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
 }
 
-test('95bfad9: every menu closes on a click or right-click anywhere outside it, and on Escape', async () => {
+test('95bfad9, 63e5f8f: every menu closes on a click or right-click anywhere outside it, and on Escape', async () => {
   // A passing run takes about 15 s. Shrinking a counterexample opens many more menus.
   test.slow()
   const info = test.info()

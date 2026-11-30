@@ -139,6 +139,12 @@
       "bug": "在编辑区点击或按 Esc 关不掉菜单"
     },
     {
+      "id": "63e5f8f",
+      "runner": "playwright",
+      "test": "tests/e2e/dismiss.spec.ts",
+      "bug": "文件树菜单开着时在窗口别处右键，菜单不关，反而在那里打开文件树的根菜单"
+    },
+    {
       "id": "559fd5d",
       "runner": "playwright",
       "test": "tests/e2e/reading.spec.ts",
