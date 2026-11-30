@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
 import { resolveSubpath, subpathRange } from './subpath.ts'
 
 // The 0-based line where a subpath lands, as Obsidian reports start.line, or null.
@@ -85,6 +86,20 @@ describe('resolveSubpath', () => {
     expect(line('紧贴的段落^p2\n\n公式 x^2\n', '#^p2')).toBe(null)
     expect(line('紧贴的段落^p2\n\n公式 x^2\n', '#^2')).toBe(null)
     expect(line('段落\n^p3\n', '#^p3')).toBe(0)
+  })
+
+  it('7c3fa90: a trailing ^id names its block only after whitespace, in any block', () => {
+    const words = fc.string({ unit: fc.constantFrom(...'段落公式笔记abxyzXYZ'), minLength: 1 })
+    const id = fc.string({ unit: fc.constantFrom(...'abzAZ09-'), minLength: 1, maxLength: 6 })
+    const kind = fc.constantFrom('', '# ', '### ', '- ', '1. ', '> ', '- [ ] ')
+    const gap = fc.constantFrom('', ' ', '\t', '   ')
+    const others = fc.array(words, { maxLength: 3 })
+    fc.assert(
+      fc.property(others, kind, words, gap, id, others, (before, kind, words, gap, id, after) => {
+        const text = [...before, `${kind}${words}${gap}^${id}`, ...after].join('\n\n') + '\n'
+        expect(line(text, `#^${id}`)).toBe(gap ? before.length * 2 : null)
+      })
+    )
   })
 })
 

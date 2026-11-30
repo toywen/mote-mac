@@ -1,0 +1,18 @@
+diff --git a/src/core/subpath.ts b/src/core/subpath.ts
+index 40c4ec3..40d1234 100644
+--- a/src/core/subpath.ts
++++ b/src/core/subpath.ts
+@@ -46,10 +46,9 @@ const isList = (node: SyntaxNode): boolean =>
+ // Ao: `^id` after whitespace that ends a paragraph, heading or table cell, where no inline
+ // element took the `^`. The export shows that `段落^id` and `x^2` name no block.
+ function trailingId(node: SyntaxNode, text: string): string | null {
+-  const match = /(?:^|\s)\^([a-zA-Z0-9-]+)$/.exec(text.slice(node.from, contentEnd(node)).trimEnd())
+-  if (!match) return null
+-  const caret = node.from + match.index + match[0].length - match[1].length - 1
+-  return node.resolveInner(caret, 1) === node ? match[1] : null
++  const match = /\^([a-zA-Z0-9-]+)$/.exec(text.slice(node.from, contentEnd(node)).trimEnd())
++  if (!match || node.resolveInner(node.from + match.index, 1) !== node) return null
++  return match[1]
+ }
+ 
+ function ids(node: SyntaxNode, text: string, skipLists: boolean): string[] {

@@ -1,0 +1,191 @@
+{
+  "bugs": [
+    {
+      "id": "7c3fa90",
+      "runner": "vitest",
+      "test": "src/core/subpath.test.ts",
+      "bug": "`段落^id` 和 `x^2` 被当成块 id，链接跳到错的地方"
+    },
+    {
+      "id": "0981906",
+      "runner": "vitest",
+      "test": "src/core/updaterTypes.test.ts",
+      "bug": "Intel Mac 的更新选中 arm64 安装包"
+    },
+    {
+      "id": "6470412",
+      "runner": "vitest",
+      "test": "src/main/sync.test.ts",
+      "bug": "合并结果和本地一样时，同步仍然写盘"
+    },
+    {
+      "id": "d7405e3",
+      "runner": "vitest",
+      "test": "src/main/vault.test.ts",
+      "bug": "写入非 UTF-8 的笔记后，refresh 读回时抛错"
+    },
+    {
+      "id": "175110f",
+      "runner": "vitest",
+      "test": "src/main/vault.test.ts",
+      "bug": "新建、改名、存附件穿过符号链接文件夹，写到笔记库外面"
+    },
+    {
+      "id": "753ba14-headers",
+      "runner": "vitest",
+      "test": "src/main/fileProtocol.test.ts",
+      "bug": "mote-file 响应没有 CSP 和 nosniff，SVG 当页面打开时能跑脚本"
+    },
+    {
+      "id": "6508f41",
+      "runner": "vitest",
+      "test": "src/renderer/src/workspace.check.other.test.ts",
+      "bug": "再次打开笔记时沿用上次跳转的选区"
+    },
+    {
+      "id": "e29070e",
+      "runner": "vitest",
+      "test": "src/renderer/src/workspace.check.rename.test.ts",
+      "bug": "改名期间打字：笔记卡在保存中，或打的字没写到盘上"
+    },
+    {
+      "id": "50640a4",
+      "runner": "vitest",
+      "test": "src/renderer/src/workspace.autosave.test.ts",
+      "bug": "一直打字时每个键都重置计时，笔记迟迟不自动保存"
+    },
+    {
+      "id": "188f1f4",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/preview.test.ts",
+      "bug": "光标在笔记开头时，开头的表格退回源码"
+    },
+    {
+      "id": "38a6e0c",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/preview.test.ts",
+      "bug": "图表或代码块等块级部件后面的表格不渲染"
+    },
+    {
+      "id": "fcb60b9",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/preview.test.ts",
+      "bug": "在列表项或待办里打字时，圆点和复选框展开成源码"
+    },
+    {
+      "id": "d183786-spaces",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/preview.test.ts",
+      "bug": "引用里的嵌套列表把 `> ` 和标记之间的空格留成可见文字，缩进过头"
+    },
+    {
+      "id": "7ebe35b",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/preview.test.ts",
+      "bug": "输入法在链接后选字时，链接藏起 [[ 却留着 ]]"
+    },
+    {
+      "id": "ef4ac34",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/embeds.test.ts",
+      "bug": "在嵌入的笔记里按下鼠标，焦点和选区离开外面的笔记"
+    },
+    {
+      "id": "8790135",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/complete.test.ts",
+      "bug": "补全列表刚出现时按回车，换了行而不是选中笔记"
+    },
+    {
+      "id": "e0fefbb",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/complete.test.ts",
+      "bug": "补全还在查询时按回车，换了行而不是选中笔记"
+    },
+    {
+      "id": "03b19e5",
+      "runner": "playwright",
+      "test": "tests/e2e/preview.spec.ts",
+      "bug": "标题下光标所在的空行用了标题的行高"
+    },
+    {
+      "id": "d183786-border",
+      "runner": "playwright",
+      "test": "tests/e2e/lists.spec.ts",
+      "bug": "引用和标注里的列表标记画到边框左边"
+    },
+    {
+      "id": "b0544d3",
+      "runner": "playwright",
+      "test": "tests/e2e/blocks.spec.ts",
+      "bug": "跨引用块拖选时，选区画进页面两侧留白"
+    },
+    {
+      "id": "35ab24e",
+      "runner": "playwright",
+      "test": "tests/e2e/tabs.spec.ts",
+      "bug": "标签页栏周围的空白处拖不动窗口"
+    },
+    {
+      "id": "2a18bc5",
+      "runner": "playwright",
+      "test": "tests/e2e/smoke.spec.ts",
+      "bug": "文件树很长时笔记库名被挤没"
+    },
+    {
+      "id": "95bfad9",
+      "runner": "playwright",
+      "test": "tests/e2e/dismiss.spec.ts",
+      "bug": "在编辑区点击或按 Esc 关不掉菜单"
+    },
+    {
+      "id": "559fd5d",
+      "runner": "playwright",
+      "test": "tests/e2e/reading.spec.ts",
+      "bug": "阅读模式里显示编辑光标"
+    },
+    {
+      "id": "753ba14-focus",
+      "runner": "playwright",
+      "test": "tests/e2e/reading.spec.ts",
+      "bug": "阅读模式里从搜索或反链跳转，看不到选区"
+    },
+    {
+      "id": "753ba14-navigate",
+      "runner": "playwright",
+      "test": "tests/e2e/window.spec.ts",
+      "bug": "窗口能导航到别的页面（如拖进来的文件），那个页面拿到 window.mote"
+    },
+    {
+      "id": "753ba14-open",
+      "runner": "playwright",
+      "test": "tests/e2e/window.spec.ts",
+      "bug": "window.open 把任何地址交给系统打开，不只 http、https 和 mailto"
+    },
+    {
+      "id": "92029be-layout",
+      "runner": "playwright",
+      "test": "tests/e2e/reading.spec.ts",
+      "bug": "嵌入笔记的内层视图带着整页的留白"
+    },
+    {
+      "id": "92029be-measure",
+      "runner": "playwright",
+      "test": "tests/e2e/preview.spec.ts",
+      "bug": "切换深浅色后，缓存里的图表不重新测量高度"
+    }
+  ],
+  "excluded": [
+    { "fix": "f6e6f2b", "reason": "换定位图标的样式，没有缺陷" },
+    { "fix": "1a4a904", "reason": "GitHub 停用 macos-14 镜像，只改 CI 配置，mote 的行为不变" },
+    { "fix": "71fe128", "reason": "缺陷在 verify-mote 测试脚本里，不在 mote 里" },
+    {
+      "fix": "a6e251e",
+      "reason": "退出要等卡住的 DNS 查询。复现要让 api.github.com 的 DNS 稳定卡 30 秒，测试里做不到确定可重复；证据是提交里的实测 27470 ms 变 211 ms"
+    },
+    {
+      "fix": "3ae6b7c",
+      "reason": "未打包时启动检查更新。只有 app.isPackaged 一个分支，没有可生成的输入；随之而来的 30 秒退出等待同 a6e251e"
+    }
+  ]
+}
