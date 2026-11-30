@@ -42,7 +42,11 @@ const line = fc.oneof(
   word.map((w) => `> ${w}`),
   word.map((w) => `- [ ] ${w}`),
   fc.tuple(word, word).map(([a, b]) => `${a} **${b}** *${a}*`),
-  fc.tuple(word, word).map(([a, b]) => `${a} \`${b}\` ==${b}==`)
+  fc.tuple(word, word).map(([a, b]) => `${a} \`${b}\` ==${b}==`),
+  // Widgets that take no events from CodeMirror: a table, a callout's title, a rule.
+  fc.tuple(word, word).map(([a, b]) => `| ${a} | ${b} |\n| --- | --- |\n| ${b} | ${a} |`),
+  fc.tuple(word, word).map(([a, b]) => `> [!note] ${a}\n> ${b}`),
+  fc.constant('***')
 )
 const body = fc.array(line, { minLength: 1, maxLength: 4 }).map((lines) => lines.join('\n\n'))
 const embed = fc.constantFrom(...targets).map((target) => `![[${target}]]`)
@@ -96,9 +100,30 @@ function modeExtensions(mode: 'live' | 'reading'): Extension {
 function focusOwner(view: EditorView): string {
   const active = document.activeElement
   if (active === view.contentDOM) return 'the note'
-  const embed = active?.closest('.mote-embed-content .cm-content')
-  if (embed) return `the embed ${embed.getAttribute('aria-label')}`
+  const embed = active?.closest('.mote-embed-content .cm-editor')
+  if (embed) return `the embed ${embed.querySelector('.cm-content')?.getAttribute('aria-label')}`
   return active?.tagName ?? 'nothing'
+}
+
+const ranges = (selection: EditorSelection): string =>
+  selection.ranges.map((range) => `${range.anchor}-${range.head}`).join(' ')
+
+// The pressed element, as a failure shows it: its tag, classes and text.
+function elementName(target: Element): string {
+  const classes = [...target.classList].map((name) => `.${name}`).join('')
+  const text = target.textContent ?? ''
+  return `${target.tagName.toLowerCase()}${classes} "${text.slice(0, 20)}"`
+}
+
+// What a browser does with a press nobody prevents, and happy-dom does not: it focuses the
+// nearest element around the press point that takes focus, and puts the page's selection there.
+function pressDefault(target: Element): void {
+  const focusable = target.closest<HTMLElement>(
+    '[tabindex], [contenteditable="true"], a[href], button, input, select, textarea'
+  )
+  if (focusable) focusable.focus()
+  else if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  document.getSelection()?.collapse(target, 0)
 }
 
 // Whether the page's selection lies in the note's own text, not inside an embed.
@@ -210,20 +235,21 @@ describe('embedded notes', () => {
             for (const { at, ...button } of presses) {
               const target = inside[at % inside.length]
               const init = { bubbles: true, cancelable: true, composed: true, ...button }
-              target.dispatchEvent(new MouseEvent('mousedown', init))
+              if (target.dispatchEvent(new MouseEvent('mousedown', init))) pressDefault(target)
               target.dispatchEvent(new MouseEvent('mouseup', init))
               target.dispatchEvent(new MouseEvent('click', init))
               await wait()
-              expect(focusOwner(view)).toBe('the note')
-              expect(view.state.selection.toJSON()).toEqual(before.toJSON())
-              expect(domSelectionInNote(view)).toBe(true)
-              expect(view.state.doc.toString()).toBe(text)
+              const pressed = `a press on ${elementName(target)}`
+              expect(focusOwner(view), pressed).toBe('the note')
+              expect(ranges(view.state.selection), pressed).toBe(ranges(before))
+              expect(domSelectionInNote(view), pressed).toBe(true)
+              expect(view.state.doc.toString(), pressed).toBe(text)
             }
           }
         ),
-        // Drawing the embedded notes takes most of a run. 40 runs of up to four presses each
+        // Drawing the embedded notes takes most of a run. 30 runs of up to four presses each
         // stay under two seconds.
-        { numRuns: 40 }
+        { numRuns: 30 }
       )
     } finally {
       view.destroy()
