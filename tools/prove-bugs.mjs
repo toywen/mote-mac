@@ -109,13 +109,15 @@ function runPlaywright(bug) {
 const build = () => execFileSync('npx', ['electron-vite', 'build'], { cwd: ROOT, stdio: 'ignore' })
 const run = (bug) => (bug.runner === 'playwright' ? runPlaywright(bug) : runVitest(bug))
 
-// fast-check's counterexample, or the first line of the failure, on one line.
+// fast-check's counterexample, cut to fit, and the seed that replays it, or the first line of
+// the failure.
 function evidence(message) {
   const plain = stripVTControlCharacters(message)
+  const cut = (text) => (text.length > 160 ? `${text.slice(0, 157)}...` : text)
   const counter = /Counterexample: (.*)/.exec(plain)?.[1]
+  if (!counter) return cut(plain.split('\n')[0])
   const seed = /seed: (-?\d+)/.exec(plain)?.[1]
-  const text = counter ? `${counter}${seed ? ` (seed ${seed})` : ''}` : plain.split('\n')[0]
-  return text.length > 160 ? `${text.slice(0, 157)}...` : text
+  return `${cut(counter)}${seed ? ` (seed ${seed})` : ''}`
 }
 
 let patched
