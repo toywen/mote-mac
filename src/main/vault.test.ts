@@ -232,7 +232,7 @@ describe('a note whose bytes are not UTF-8', () => {
       .map((text) => Buffer.from(text, 'latin1'))
   )
 
-  it('after mote saves a note, any change another program makes to it reaches the renderer and a subscriber', async () => {
+  it('5ab5f43: after mote saves a note, any change another program makes to it reaches the renderer and a subscriber', async () => {
     const { heard, told } = await listen()
     let run = 0
     const note = fc
