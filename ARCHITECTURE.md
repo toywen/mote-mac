@@ -30,7 +30,7 @@
 | `src/core/`                  | 纯 TypeScript，主进程和渲染进程共用。不能引用 Electron                                                                                                                            |
 | `src/core/ipc.ts`            | 库内路径、笔记库配置、`MoteApi` 接口和 IPC 通道名。IPC 的唯一定义                                                                                                                 |
 | `src/core/text.ts`           | 规范化文本：去掉 BOM，换行统一成 `\n`。链接位置都指向规范化文本                                                                                                                   |
-| `src/core/markdown.ts`       | 唯一的解析器配置（`@lezer/markdown` 加双链、嵌入、属性块），从笔记里提取链接和标签。`calloutHeader` 判断一个引用是不是 callout，读出类型和标题                                          |
+| `src/core/markdown.ts`       | 唯一的解析器配置（`@lezer/markdown` 加双链、嵌入、属性块），从笔记里提取链接和标签。`calloutHeader` 判断一个引用是不是 callout，读出类型和标题                                    |
 | `src/core/resolve.ts`        | 链接解析，照搬 Obsidian 的 `getLinkpathDest`                                                                                                                                      |
 | `src/core/linkText.ts`       | 新链接的文字，照搬 Obsidian 的 `fileToLinktext` 和它 `[[` 列表插入的文字。按笔记库配置选双链或 Markdown 链接，以及最短、相对、绝对路径                                            |
 | `src/core/linkDest.ts`       | 链接去向：一个链接点击后去哪里。上色和点击都读它。不存在的笔记的新建路径照搬 Obsidian 的 `openLinkText`。外部网址的白名单也在这里                                                 |
@@ -55,7 +55,7 @@
 | `src/main/syncController.ts` | 管一个笔记库的 `Sync`：读设置启动、设置变了先停再起、把状态推给显示这个笔记库的窗口。写不进去时把问题写进状态行                                                                   |
 | `src/main/syncServer.ts`     | 同步服务的地址：内置的默认地址，`settings.json` 里 `syncServerUrl` 的读取和校验                                                                                                   |
 | `src/main/ai.ts`             | 助手的 DeepSeek 客户端：拼提示词、发请求、读流式回答。`settings.json` 里的 `aiBaseUrl` 换掉地址，测试用它接假服务                                                                 |
-| `src/core/ai.ts`             | 助手范围解析和日期工具：哪些笔记是日记、本周从哪天起，以及把 `@` 混选范围解析成去重的笔记路径列表。主进程和窗口都用它                                                              |
+| `src/core/ai.ts`             | 助手范围解析和日期工具：哪些笔记是日记、本周从哪天起，以及把 `@` 混选范围解析成去重的笔记路径列表。主进程和窗口都用它                                                             |
 | `src/main/syncAuth.ts`       | 注册、登录、用找回码改密码。拿到的设备令牌交给主进程保存，不进窗口                                                                                                                |
 
 | `src/preload/` | 用 `contextBridge` 暴露 `window.mote` |
@@ -89,6 +89,7 @@
 | `tools/` | 审计笔记库、哈希对比、性能测量等命令行工具 |
 | `tests/e2e/` | Playwright 的 Electron 测试 |
 | `tests/fixtures/vaults/` | 测试笔记库 |
+| `tests/bugs/` | 每个修过的 bug 的登记和变异补丁。`tools/prove-bugs.mjs` 用它们证明每条性质测试抓得住它的 bug |
 
 以后会加的模块写在对应步骤的计划里，例如 [step-2.md](docs/plans/step-2.md)。
 

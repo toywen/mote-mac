@@ -33,7 +33,7 @@ node tools/prove-bugs.mjs --coverage       # 只查每个 fix 提交都登记了
    - 经公开接口驱动代码。期望值从需求推出来，不从被测代码算出来。
    - 生成器要覆盖触发 bug 的那类输入，但不要把反例写死。好的生成器让 bug 在默认的 100 次里稳定出现。
    - 编辑器的测试在 happy-dom 里建真实的 `EditorView`：文件第一行写 `// @vitest-environment happy-dom`，`view.focus()` 之后等约 20 ms，CodeMirror 才把焦点交给实时预览。
-   - 时间：一条 Vitest 性质不超过 2 秒，一条真实窗口性质不超过 30 秒。`npm test` 现在约 20 秒。
+   - 时间：新写的一条 Vitest 性质不超过 2 秒，一条真实窗口性质不超过 30 秒。已有的穷举检查（`workspace.check`）本身要几十秒，只给它的场景加编号时不受这条限制。
 3. 写变异补丁。能直接反做就反做：`git show <哈希> -- <文件> | git apply -R`。不能时手工移植，尽量逐字保留修复前的那几行。只放回构成 bug 的行。然后 `git diff > tests/bugs/<编号>.patch`，再 `git checkout <文件>`。
 4. `node tools/prove-bugs.mjs <编号> --runs 5`，必须 VERIFIED。WEAK 就改生成器，让它更容易碰到触发条件。
 5. 测试和补丁放在同一个提交里。
