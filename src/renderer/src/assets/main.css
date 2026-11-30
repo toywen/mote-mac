@@ -791,8 +791,11 @@ svg.lucide {
   background: var(--hover);
 }
 
+/* When the sidebar is too narrow for the buttons beside a readable name, they move to a row of
+   their own. */
 .vault-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   padding: 6px 8px 6px;
@@ -804,8 +807,9 @@ svg.lucide {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  flex: 1;
+  /* The seal, the chevron, the gaps and the padding take 56px; 40px more shows the name's start. */
+  min-width: 96px;
+  flex: 1 1 96px;
   height: 28px;
   padding: 0 6px;
   border: 0;
@@ -877,6 +881,7 @@ svg.lucide {
   align-items: center;
   gap: 1px;
   flex-shrink: 0;
+  margin-left: auto;
   opacity: 0;
   transition: opacity 200ms ease;
 }

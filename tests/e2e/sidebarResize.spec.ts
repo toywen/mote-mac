@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { cp } from 'node:fs/promises'
+import fc from 'fast-check'
+import { cp, mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { launch, openVault } from './app'
 
 test('sidebar divider can be dragged, reset on double click, and adjusted with arrow keys', async () => {
@@ -54,6 +56,98 @@ test('sidebar divider can be dragged, reset on double click, and adjusted with a
 
     await window.getByRole('button', { name: '收起文件树' }).click()
     await expect(resizer).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('at any sidebar width the vault name stays readable and every header button can be clicked', async () => {
+  test.slow()
+  const info = test.info()
+  const app = await launch(info.outputPath('settings'))
+  let made = 0
+  try {
+    const window = await app.firstWindow()
+    const start = info.outputPath('start')
+    await mkdir(start, { recursive: true })
+    await openVault(app, window, start)
+    const sidebar = window.getByRole('complementary', { name: '侧栏' })
+    const resizer = window.getByRole('separator', { name: '调整侧栏宽度' })
+    const name = window.locator('.vault-name-text')
+    const width = async (): Promise<number> => Math.round((await sidebar.boundingBox())!.width)
+    const buttons = ['搜索', '更改排序方式', '定位当前笔记', '新建笔记', '新建文件夹']
+
+    await fc.assert(
+      fc.asyncProperty(
+        fc.oneof(
+          fc.string({
+            unit: fc.constantFrom(...'笔记库知识工作个人日记项目'),
+            minLength: 1,
+            maxLength: 30
+          }),
+          fc.string({
+            unit: fc.constantFrom(...'abcdefghijXYZ0123456789-_'),
+            minLength: 1,
+            maxLength: 40
+          })
+        ),
+        fc.integer({ min: 0, max: 24 }),
+        async (vault, steps) => {
+          const dir = join(info.outputPath('vaults'), String(++made), vault)
+          await mkdir(dir, { recursive: true })
+          await writeFile(join(dir, '笔记.md'), 'note')
+          await app.evaluate(({ dialog }, path) => {
+            dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+          }, dir)
+          await window.getByRole('button', { name: /^当前笔记库 / }).click()
+          await window
+            .getByRole('menu', { name: '笔记库菜单' })
+            .getByRole('menuitem', { name: /打开本地文件夹/ })
+            .click()
+          await expect(name).toHaveText(vault)
+
+          // By key, as a person can: down to the narrowest, then up in 12px steps.
+          await resizer.focus()
+          for (let i = 0; i < 8; i++) await window.keyboard.press('Shift+ArrowLeft')
+          for (let i = 0; i < steps; i++) await window.keyboard.press('ArrowRight')
+          const target = Math.min(460, 180 + 12 * steps)
+          await expect.poll(width).toBe(target)
+
+          // Away from the sidebar its buttons are hidden, and the name shows whole, or cut
+          // after at least the width of a few characters.
+          await window.mouse.move(900, 400)
+          const shown = await name.evaluate((label) => ({
+            width: label.clientWidth,
+            whole: label.scrollWidth
+          }))
+          expect(shown.width).toBeGreaterThanOrEqual(Math.min(shown.whole, 40))
+
+          // With the pointer in the sidebar, a click on each button lands on that button, and a
+          // click on the name still lands on the vault switcher.
+          await sidebar.hover({ position: { x: 40, y: 300 } })
+          const onName = await name.evaluate((label) => {
+            const r = label.getBoundingClientRect()
+            const at = document.elementFromPoint(
+              r.left + Math.min(r.width, 40) / 2,
+              r.top + r.height / 2
+            )
+            return label.closest('button')!.contains(at)
+          })
+          expect(onName).toBe(true)
+          for (const label of buttons) {
+            const button = sidebar.getByRole('button', { name: label, exact: true })
+            const hit = await button.evaluate((b) => {
+              const r = b.getBoundingClientRect()
+              const side = b.closest('aside')!.getBoundingClientRect()
+              const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+              return b.contains(top) && r.left >= side.left && r.right <= side.right
+            })
+            expect(hit, label).toBe(true)
+          }
+        }
+      ),
+      { numRuns: 12 }
+    )
   } finally {
     await app.close()
   }
