@@ -272,4 +272,26 @@ describe('live preview', () => {
       )
     )
   })
+
+  it('d183786-spaces: a list item in a quote or callout shows no space between the quote and its marker', async () => {
+    const view = await editor()
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 3 }),
+        fc.option(word, { nil: undefined }),
+        listItems(),
+        offset,
+        offset,
+        (depth, callout, items, anchor, head) => {
+          const quote = '> '.repeat(depth)
+          const list = listLines(items).map((line) => ({ ...line, source: quote + line.source }))
+          const lines = callout ? [{ source: `${quote}[!note] ${callout}` }, ...list] : list
+          open(view, lines.map((line) => line.source).join('\n'), anchor, head)
+          // The `>` marks show as syntax while the selection is on their line. Each line starts
+          // where a plain list's line starts, after them.
+          expect(drawn(view, lines, '.mote-syntax')).toEqual(wanted(lines))
+        }
+      )
+    )
+  })
 })
