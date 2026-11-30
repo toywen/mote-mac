@@ -168,9 +168,9 @@ beforeAll(async () => {
 })
 
 describe('embedded notes', () => {
-  it('ef4ac34: a press inside an embed leaves the focus and the selection in the note', async () => {
+  it('ef4ac34, ef32746: a press inside an embed leaves the focus and the selection in the note', async () => {
     const press = fc.record({
-      at: fc.nat(),
+      at: fc.nat({ max: 255 }),
       button: fc.constantFrom(0, 0, 1, 2),
       detail: fc.integer({ min: 1, max: 3 }),
       shiftKey: fc.boolean(),
@@ -225,13 +225,17 @@ describe('embedded notes', () => {
             ])
             view.dispatch({ selection: before })
             await wait()
+            // The embedded notes' text first and the views' frames last, so a failure shrinks to
+            // a press on the text. A frame has no embedded view's text around it.
+            const frame = (element: Element): boolean =>
+              element.closest('.cm-content') === view.contentDOM
             const inside = [
               ...new Set(
                 [...view.contentDOM.querySelectorAll('.mote-embed-content .cm-editor')].flatMap(
                   (editor) => [editor, ...editor.querySelectorAll('*')]
                 )
               )
-            ]
+            ].sort((a, b) => Number(frame(a)) - Number(frame(b)))
             for (const { at, ...button } of presses) {
               const target = inside[at % inside.length]
               const init = { bubbles: true, cancelable: true, composed: true, ...button }
