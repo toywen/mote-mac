@@ -30,12 +30,13 @@ A scenario with `bug` is the property test for that fixed bug in `tests/bugs/bug
 
 ## Files
 
-| File                                                               | What it is                                                                                       |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `src/renderer/src/workspace.check.ts`                              | The fake main, the editor-view stand-in, the properties, the search, the scenarios               |
-| `src/renderer/src/workspace.check.{rename,external,other}.test.ts` | One group of scenarios each, so Vitest runs them in parallel                                     |
-| `tests/e2e/rename.spec.ts`                                         | The same rename bugs in real Electron                                                            |
-| `src/renderer/src/App.rename.test.ts`                              | The real `App` and `NoteEditor` in happy-dom, so the editor-view stand-in has a check of its own |
+| File                                                               | What it is                                                                                               |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `src/renderer/src/workspace.check.ts`                              | The fake main, the editor-view stand-in, the properties, the search, the scenarios                       |
+| `src/renderer/src/workspace.check.{rename,external,other}.test.ts` | One group of scenarios each, so Vitest runs them in parallel                                             |
+| `tests/e2e/rename.spec.ts`                                         | The same rename bugs in real Electron                                                                    |
+| `src/renderer/src/App.rename.test.ts`                              | The real `App` and `NoteEditor` in happy-dom, so the editor-view stand-in has a check of its own         |
+| `src/renderer/src/workspace.autosave.test.ts`                      | When the two autosave timers start a save, on a fake clock. The check lets either timer fire at any step |
 
 ## Coverage
 
@@ -93,6 +94,7 @@ The error `the check cannot tell which Workspace method called main` is a fault 
 | `e29070e-saving.patch`: `write` ties the reply to the path, no resend | All three rename scenarios                                        | Stuck in saving                                |
 | `e29070e-dropped.patch`: `save` returns the running save              | Every scenario but the reopen one                                 | Stuck dirty                                    |
 | `e29070e-editor.patch`: `NoteEditor` keyed and rebuilt by path        | None: the stand-in is a copy of `App`. `App.rename.test.ts` fails | Editor shows old text                          |
+| `50640a4.patch`: one 750 ms timer, restarted on each keystroke        | None: the check has no clock. `workspace.autosave.test.ts` fails  | Save starts too late                           |
 | `refresh` takes the disk hash for a dirty note instead of a conflict  | another program writes the note while you type                    | Blind overwrite                                |
 
 The e2e test `tests/e2e/rename.spec.ts` failed on the `cc06283` build in real Electron. The renamed note kept `原文`, and the text typed during the rename never reached the disk. Both tests pass after `e29070e`.
