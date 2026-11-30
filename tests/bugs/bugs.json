@@ -55,6 +55,12 @@
       "bug": "保存成功后回读还没回来时再打字，这次自动保存被吞掉，新打的字一直不保存"
     },
     {
+      "id": "e29070e-editor",
+      "runner": "vitest",
+      "test": "src/renderer/src/App.rename.test.ts",
+      "bug": "改名后编辑器重建，显示旧文字，打的字从编辑器里消失"
+    },
+    {
       "id": "50640a4",
       "runner": "vitest",
       "test": "src/renderer/src/workspace.autosave.test.ts",
