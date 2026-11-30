@@ -1,9 +1,24 @@
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import fc from 'fast-check'
 import { appendFile, cp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, openVault } from './app'
 
 const fixture = 'tests/fixtures/vaults/preview'
+
+// A property in the real window tries a few inputs. Shrinking stops in time for the test's 30 s
+// limit, and a run too slow to try them all fails instead of passing on fewer.
+const runs = (
+  numRuns: number
+): { numRuns: number; interruptAfterTimeLimit: number; markInterruptAsFailure: boolean } => ({
+  numRuns,
+  interruptAfterTimeLimit: 20_000,
+  markInterruptAsFailure: true
+})
+
+// Resolves after CodeMirror has measured and drawn its cursor and selection layers.
+const frames = (): Promise<void> =>
+  new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
 
 const lineOf = (editor: Locator, text: string): Locator =>
   editor.locator('.cm-line').filter({ hasText: text })
@@ -134,6 +149,92 @@ test('reading mode renders mermaid diagrams and embedded notes', async () => {
     await window.keyboard.insertText('新加')
     await expect(own).toContainText('第二节的文字。新加')
     expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('559fd5d: reading mode draws no caret wherever a click or a key puts the cursor', async () => {
+  const { app, window } = await start()
+  try {
+    const editor = await openNote(window, '块')
+    await editor.click()
+    const word = fc.string({
+      unit: fc.constantFrom(...'阅读正文光标abc'),
+      minLength: 1,
+      maxLength: 12
+    })
+    const text = fc.array(word, { minLength: 1, maxLength: 5 }).map((words) => words.join(' '))
+    const block = fc.oneof(
+      text,
+      text.map((text) => `## ${text}`),
+      text.map((text) => `> ${text}`),
+      text.map((text) => `- ${text}`),
+      text.map((text) => `> [!note]\n> ${text}`),
+      text.map((text) => ['```', text, '```'].join('\n'))
+    )
+    // A click at a fraction of the editor's visible text area, or a key that moves the cursor.
+    const click = fc.tuple(fc.integer({ min: 0, max: 99 }), fc.integer({ min: 0, max: 99 }))
+    const key = fc.constantFrom(
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+      'Home',
+      'End',
+      'Meta+ArrowUp',
+      'Meta+ArrowDown',
+      'Alt+ArrowRight',
+      'Shift+ArrowLeft'
+    )
+    const step = fc.oneof(click, key)
+    const note = fc.array(block, { minLength: 1, maxLength: 5 })
+    await fc.assert(
+      fc.asyncProperty(
+        note,
+        click,
+        fc.array(step, { maxLength: 3 }),
+        async (note, first, steps) => {
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(note.join('\n\n'))
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'false')
+          const carets: { step: string | number[]; caret: DOMRect }[] = []
+          for (const step of [first, ...steps]) {
+            if (typeof step === 'string') await window.keyboard.press(step)
+            else {
+              const area = await editor.evaluate((content) => {
+                const box = content.getBoundingClientRect()
+                const view = content.parentElement!.getBoundingClientRect()
+                const top = Math.max(box.top, view.top)
+                return {
+                  left: box.left,
+                  width: box.width,
+                  top,
+                  height: Math.min(box.bottom, view.bottom) - top
+                }
+              })
+              await window.mouse.click(
+                area.left + (step[0] / 100) * area.width,
+                area.top + (step[1] / 100) * area.height
+              )
+            }
+            await window.evaluate(frames)
+            const drawn = await window.evaluate(() =>
+              [...document.querySelectorAll('.editor-content .cm-cursor')]
+                .filter((caret) => getComputedStyle(caret).display !== 'none')
+                .map((caret) => caret.getBoundingClientRect().toJSON() as DOMRect)
+                .filter((caret) => caret.height > 0)
+            )
+            carets.push(...drawn.map((caret) => ({ step, caret })))
+          }
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'true')
+          expect(carets).toEqual([])
+        }
+      ),
+      runs(10)
+    )
   } finally {
     await app.close()
   }

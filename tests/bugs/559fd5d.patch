@@ -1,0 +1,15 @@
+diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
+index 04595dd..c9c0428 100644
+--- a/src/renderer/src/assets/main.css
++++ b/src/renderer/src/assets/main.css
+@@ -1292,10 +1292,6 @@ svg.lucide {
+ .cm-dropCursor {
+   border-left: 1.5px solid var(--accent) !important;
+ }
+-.editor-content[data-mode='reading'] .cm-cursor,
+-.editor-content[data-mode='reading'] .cm-dropCursor {
+-  display: none !important;
+-}
+ .editor-content[data-mode='reading'] .cm-content {
+   cursor: default;
+ }
