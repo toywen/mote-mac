@@ -49,6 +49,12 @@
       "bug": "打字后改名，自动保存写到旧路径，笔记一直停在保存中，之后打的字不再保存，窗口关不掉"
     },
     {
+      "id": "e29070e-dropped",
+      "runner": "vitest",
+      "test": "src/renderer/src/workspace.check.other.test.ts",
+      "bug": "保存成功后回读还没回来时再打字，这次自动保存被吞掉，新打的字一直不保存"
+    },
+    {
       "id": "50640a4",
       "runner": "vitest",
       "test": "src/renderer/src/workspace.autosave.test.ts",

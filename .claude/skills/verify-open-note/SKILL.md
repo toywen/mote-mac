@@ -87,9 +87,10 @@ The error `the check cannot tell which Workspace method called main` is a fault 
 
 | Break                                                                 | Scenario that failed                                           | Property                                       |
 | --------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------- |
-| The code at `cc06283`, before the fix                                 | Rename scenarios, external write, switch and close, disk error | Stuck note, lost typing, editor shows old text |
+| The code at `cc06283`, before the fix                                 | Rename scenarios, external write, switch and close, type twice | Stuck note, lost typing, editor shows old text |
 | `6508f41.patch`: `load` keeps `this.state.selection`                  | open a note again after a link put the cursor in it            | Old selection reused                           |
 | `e29070e-saving.patch`: `write` ties the reply to the path, no resend | All three rename scenarios                                     | Stuck in saving                                |
+| `e29070e-dropped.patch`: `save` returns the running save              | Every scenario but the reopen one                              | Stuck dirty                                    |
 | `refresh` takes the disk hash for a dirty note instead of a conflict  | another program writes the note while you type                 | Blind overwrite                                |
 
 The e2e test `tests/e2e/rename.spec.ts` failed on the `cc06283` build in real Electron. The renamed note kept `原文`, and the text typed during the rename never reached the disk. Both tests pass after `e29070e`.

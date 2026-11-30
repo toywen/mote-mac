@@ -792,7 +792,8 @@ export const scenarios: Scenario[] = [
     actions: [open('A.md', { from: 0, to: 1 }), open('C.md'), open('A.md')]
   },
   {
-    name: 'a write fails with a disk error',
+    name: 'you type twice, and a write may fail with a disk error',
+    bug: 'e29070e-dropped',
     notes: { 'A.md': 'a' },
     open: 'A.md',
     actions: [type('1'), type('2')],
