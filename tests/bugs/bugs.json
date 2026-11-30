@@ -215,18 +215,21 @@
       "runner": "playwright",
       "test": "tests/e2e/preview.spec.ts",
       "bug": "笔记里有图表时，点图表下面的行，光标落到后面的行"
-    },
-    {
-      "id": "92029be-measure",
-      "runner": "playwright",
-      "test": "tests/e2e/preview.spec.ts",
-      "bug": "切换深浅色后，缓存里的图表不重新测量高度"
     }
   ],
   "excluded": [
-    { "fix": "f6e6f2b", "reason": "换定位图标的样式，没有缺陷" },
-    { "fix": "1a4a904", "reason": "GitHub 停用 macos-14 镜像，只改 CI 配置，mote 的行为不变" },
-    { "fix": "71fe128", "reason": "缺陷在 verify-mote 测试脚本里，不在 mote 里" },
+    {
+      "fix": "f6e6f2b",
+      "reason": "换定位图标的样式，没有缺陷"
+    },
+    {
+      "fix": "1a4a904",
+      "reason": "GitHub 停用 macos-14 镜像，只改 CI 配置，mote 的行为不变"
+    },
+    {
+      "fix": "71fe128",
+      "reason": "缺陷在 verify-mote 测试脚本里，不在 mote 里"
+    },
     {
       "fix": "a6e251e",
       "reason": "退出要等卡住的 DNS 查询。复现要让 api.github.com 的 DNS 稳定卡 30 秒，测试里做不到确定可重复；证据是提交里的实测 27470 ms 变 211 ms"
@@ -234,6 +237,10 @@
     {
       "fix": "3ae6b7c",
       "reason": "未打包时启动检查更新。只有 app.isPackaged 一个分支，没有可生成的输入；随之而来的 30 秒退出等待同 a6e251e"
+    },
+    {
+      "fix": "92029be",
+      "reason": "只排除它修的第二个 bug（换深浅色后，缓存里的图不重新测量）。38a6e0c 之后深浅两套配色画出的图一样大：54 张图逐张实测，换配色后高度全部不变，所以漏掉这次测量用户看不到差别，放回 bug 后测试 0/3 失败。preview.spec.ts 里换配色后点哪行光标就在哪行的性质测试保留，两套配色的尺寸以后分开时它会起作用。第一个 bug 是 92029be-layout"
     }
   ]
 }

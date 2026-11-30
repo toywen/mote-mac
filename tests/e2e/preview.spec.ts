@@ -482,7 +482,7 @@ test('614bafc: a click on any line of a note with diagrams puts the cursor on th
   }
 })
 
-test('92029be-measure: after the scheme changes, even while diagrams draw, a click on any line puts the cursor on that line', async () => {
+test('after the scheme changes, even while diagrams draw, a click on any line puts the cursor on that line', async () => {
   const { app, window } = await start('行内')
   try {
     const editor = await openNote(window, '行内')
