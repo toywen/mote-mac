@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { cp, mkdir, readFile, rm } from 'node:fs/promises'
+import fc from 'fast-check'
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, openVault } from './app'
 
@@ -125,6 +126,85 @@ test('quick vault switcher opens another vault in a new window with Cmd+Enter', 
 
     await expect(window2.getByRole('treeitem', { name: '欢迎', exact: true })).toBeVisible()
     await expect(window1.getByRole('treeitem', { name: '表格', exact: true })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+test('in a window of any height, with any number of recent vaults, every vault menu item can be clicked', async () => {
+  const info = test.info()
+  const settings = info.outputPath('settings')
+  const start = info.outputPath('start')
+  await mkdir(start, { recursive: true })
+  const app = await launch(settings)
+  try {
+    const window = await app.firstWindow()
+    await openVault(app, window, start)
+    const trigger = window.getByRole('button', { name: /^当前笔记库 / })
+    const menu = window.getByRole('menu', { name: '笔记库菜单' })
+    const file = join(settings, 'settings.json')
+    // Main writes the settings once the vault opens; the test writes after it.
+    await expect
+      .poll(() =>
+        readFile(file, 'utf8')
+          .then((text) => JSON.parse(text).lastVault)
+          .catch(() => null)
+      )
+      .toBe(start)
+
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 0, max: 14 }),
+        fc.integer({ min: 200, max: 900 }),
+        async (others, height) => {
+          // A failed run may leave the menu open.
+          await window.keyboard.press('Escape')
+          await expect(menu).toHaveCount(0)
+          // The menu reads the recent list from settings.json each time it opens.
+          const saved = JSON.parse(await readFile(file, 'utf8'))
+          const recent = Array.from({ length: others }, (_, i) => ({
+            dir: join(info.outputPath('recent'), `笔记库${i}`),
+            name: `笔记库${i}`,
+            lastOpenedAt: i
+          }))
+          await writeFile(
+            file,
+            JSON.stringify({
+              ...saved,
+              recentVaults: [{ dir: start, name: 'start', lastOpenedAt: 99 }, ...recent]
+            })
+          )
+          await app.evaluate(({ BrowserWindow }, height) => {
+            BrowserWindow.getAllWindows()[0].setContentSize(1200, height)
+          }, height)
+          await expect
+            .poll(async () => {
+              const [, got] = await app.evaluate(({ BrowserWindow }) =>
+                BrowserWindow.getAllWindows()[0].getContentSize()
+              )
+              return (await window.evaluate(() => innerHeight)) === got
+            })
+            .toBe(true)
+
+          await trigger.click()
+          await expect(menu.getByRole('menuitem', { name: /笔记库\d|start/ })).toHaveCount(
+            others + 1
+          )
+          // Every item scrolls into the window, and a click at its middle lands on it.
+          const items = await menu.getByRole('menuitem').all()
+          for (const item of items) {
+            const hit = await item.evaluate((el) => {
+              el.scrollIntoView({ block: 'nearest' })
+              const r = el.getBoundingClientRect()
+              const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+              return r.top >= 0 && r.bottom <= innerHeight && el.contains(top)
+            })
+            expect(hit, await item.textContent()).toBe(true)
+          }
+        }
+      ),
+      { numRuns: 15 }
+    )
   } finally {
     await app.close()
   }
