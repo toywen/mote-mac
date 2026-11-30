@@ -1,5 +1,6 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
-import { cp, readFile } from 'node:fs/promises'
+import fc from 'fast-check'
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, openVault } from './app'
 
@@ -99,31 +100,100 @@ test('multi-tab open, switch, dirty save, shortcut close and cycle', async () =>
   }
 })
 
-test('header blank area to the right of tabs is draggable', async () => {
-  const { app, window } = await start()
+// Notes whose names give tabs of every width.
+const tabNotes = [
+  'a',
+  '短',
+  '中等长度的笔记',
+  'A rather long English note title',
+  '一个特别特别长的中文笔记标题用来撑满整个标签页',
+  'x'.repeat(48),
+  '图表'
+]
+
+// A point in the header strip: where it is, what is under it, and its window drag region.
+type HeaderPoint = { x: number; y: number; under: string; kind: string; region: string }
+
+test('35ab24e: the blank header around the tabs drags the window, and tabs and buttons do not', async () => {
+  // A passing run takes about 15 s. Shrinking a counterexample rearranges the window many
+  // more times.
+  test.slow()
+  const info = test.info()
+  const vault = info.outputPath('vault')
+  await mkdir(vault, { recursive: true })
+  await Promise.all(tabNotes.map((name) => writeFile(join(vault, `${name}.md`), `# ${name}\n`)))
+  const app = await launch(info.outputPath('settings'))
   try {
-    // Open a note
-    await window.getByRole('treeitem', { name: '图表', exact: true }).click()
+    const window = await app.firstWindow()
+    await openVault(app, window, vault)
+    const tabs = window.getByRole('tablist', { name: '标签页' }).getByRole('tab')
+    const toggle = window.getByRole('button', { name: /^(收起|展开)文件树$/ })
 
-    // Find tab add button
-    const tabAdd = window.locator('.tab-add')
-    await expect(tabAdd).toBeVisible()
-    const addBox = await tabAdd.boundingBox()
-    expect(addBox).not.toBeNull()
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 640, max: 1600 }),
+        fc.shuffledSubarray(tabNotes),
+        fc.boolean(),
+        fc.array(fc.tuple(fc.integer({ min: 0, max: 999 }), fc.integer({ min: 0, max: 999 })), {
+          minLength: 1,
+          maxLength: 24
+        }),
+        async (width, open, sidebar, points) => {
+          await app.evaluate(({ BrowserWindow }, width) => {
+            BrowserWindow.getAllWindows()[0].setSize(width, 800)
+          }, width)
+          await expect.poll(() => window.evaluate(() => innerWidth)).toBe(width)
+          if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+          if ((await tabs.count()) > 0) {
+            await tabs.first().click({ button: 'right' })
+            await window.getByRole('menuitem', { name: '全部关闭' }).click()
+            await expect(tabs).toHaveCount(0)
+          }
+          for (const name of open) await window.getByRole('treeitem', { name, exact: true }).click()
+          await expect(tabs).toHaveCount(open.length)
+          if (!sidebar) await toggle.click()
+          await expect(toggle).toHaveAttribute('aria-expanded', String(sidebar))
+          // The sidebar slides for 200 ms and lets clicks through while it goes. Measure the
+          // header it settles in.
+          await expect
+            .poll(() =>
+              window.evaluate(
+                () => document.getAnimations().filter((a) => a instanceof CSSTransition).length
+              )
+            )
+            .toBe(0)
 
-    // Pick a point in the empty area to the right of tab-add button
-    const testPoint = { x: addBox!.x + addBox!.width + 50, y: addBox!.y + addBox!.height / 2 }
-
-    const region = await window.evaluate(({ x, y }) => {
-      const el = document.elementFromPoint(x, y)
-      return {
-        tag: el?.tagName,
-        className: el?.className,
-        webkitAppRegion: el ? getComputedStyle(el).webkitAppRegion : null
-      }
-    }, testPoint)
-
-    expect(region.webkitAppRegion).toBe('drag')
+          // Points spread over the whole strip, in thousandths of its width and height.
+          const seen = await window.evaluate((points): HeaderPoint[] => {
+            const header = document.querySelector('main .pane-header')!.getBoundingClientRect()
+            return points.map(([fx, fy]) => {
+              const x = Math.floor((fx / 1000) * innerWidth)
+              const y = Math.floor(header.top + (fy / 1000) * header.height)
+              const el = document.elementFromPoint(x, y)!
+              const kind = el.closest('button, [role="tab"], [role="separator"]')
+                ? 'control'
+                : el.closest('.tab-scroll')
+                  ? 'shelf'
+                  : el.closest('.pane-header')
+                    ? 'blank'
+                    : 'other'
+              const under = `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`
+              return { x, y, under, kind, region: getComputedStyle(el).webkitAppRegion }
+            })
+          }, points)
+          // The tab shelf between two tabs is neither blank header nor a control, so it may be
+          // either.
+          const wrong = seen.filter(
+            (p) =>
+              (p.kind === 'blank' && p.region !== 'drag') ||
+              (p.kind === 'control' && p.region !== 'no-drag') ||
+              p.kind === 'other'
+          )
+          expect(wrong).toEqual([])
+        }
+      ),
+      { numRuns: 15 }
+    )
   } finally {
     await app.close()
   }
