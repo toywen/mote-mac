@@ -1,0 +1,27 @@
+diff --git a/src/main/fileProtocol.ts b/src/main/fileProtocol.ts
+index e35e4ba..60432b2 100644
+--- a/src/main/fileProtocol.ts
++++ b/src/main/fileProtocol.ts
+@@ -4,13 +4,6 @@ import { openExisting } from './vaultFs'
+ 
+ const refuse = (status: number): Response => new Response(null, { status })
+ 
+-// An SVG is a document. Shown in an <img> its scripts never run; these headers keep it inert
+-// if one is ever loaded as a page.
+-const inert = {
+-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+-  'X-Content-Type-Options': 'nosniff'
+-}
+-
+ export async function serveFile(
+   vaultOrVaults: Vault | Vault[] | Iterable<Vault> | undefined,
+   request: Request
+@@ -57,7 +50,7 @@ export async function serveFile(
+                 'Content-Disposition': 'inline',
+                 'X-Content-Type-Options': 'nosniff'
+               }
+-            : inert
++            : {}
+ 
+         const rangeHeader = request.headers.get('range')
+         if (rangeHeader && rangeHeader.startsWith('bytes=')) {
