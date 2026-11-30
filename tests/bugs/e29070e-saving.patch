@@ -1,0 +1,19 @@
+diff --git a/src/renderer/src/workspace.ts b/src/renderer/src/workspace.ts
+index b0ff4f8..7950182 100644
+--- a/src/renderer/src/workspace.ts
++++ b/src/renderer/src/workspace.ts
+@@ -660,13 +660,9 @@ export class Workspace {
+     try {
+       const result = await window.mote.writeNote(dir, doc.path, doc.text, baseHash)
+       const current = this.state.doc
+-      if (!isNote(current) || current.session !== doc.session || current.kind === 'missing')
++      if (!isNote(current) || current.path !== doc.path || current.kind === 'missing')
+         return false
+       if (!result.ok) {
+-        // Main moved the note after this write left, so the write found nothing at the old
+-        // path. The vault change has moved the note already; write to where it is now.
+-        if (!result.disk && current.path !== doc.path)
+-          return this.write(dir, { ...doc, path: current.path, text: current.text })
+         this.receiveConflict(current, result.disk)
+         return this.state.doc?.kind === 'clean'
+       }

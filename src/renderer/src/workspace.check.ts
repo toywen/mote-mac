@@ -755,6 +755,7 @@ const close: Action = { label: 'you close the window', run: (w) => w.requestClos
 export const scenarios: Scenario[] = [
   {
     name: 'rename the open note while you type',
+    bug: 'e29070e-saving',
     notes: { 'A.md': 'a' },
     open: 'A.md',
     actions: [type('1'), rename('A.md', 'B.md'), type('2')]
