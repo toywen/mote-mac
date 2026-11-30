@@ -1,7 +1,10 @@
 /* Mermaid diagrams. Colors come from the variables in assets/main.css. */
 
+/* The space above and below is a transparent border, not a margin. CodeMirror measures a block
+   widget by its border box, so a margin would put every line below out of step with clicks. */
 .mote-mermaid {
-  margin: 6px 0;
+  border-block: 6px solid transparent;
+  background-clip: padding-box;
   padding: 8px 0;
   text-align: center;
   overflow-x: auto;
@@ -16,15 +19,16 @@
   overflow: visible;
 }
 
+/* 5px corners on the ground inside the 6px border. */
 .mote-mermaid-pending {
   background: var(--code-background);
-  border-radius: 5px;
+  border-radius: 5px / 11px;
 }
 
 .mote-mermaid-error {
   text-align: left;
   background: var(--code-background);
-  border-radius: 5px;
+  border-radius: 5px / 11px;
   padding: 8px 14px;
 }
 

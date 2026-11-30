@@ -373,3 +373,111 @@ test('Cmd+Shift+K cycles the body font through kai, song and hei', async () => {
     await app.close()
   }
 })
+
+// A note of diagrams, each with a few text lines under it, and maybe lines above the first.
+// Every text line is unique, and every diagram is new to mote, so it is drawn afresh.
+let drawings = 0
+const diagram = fc.oneof(
+  {
+    weight: 4,
+    arbitrary: fc.tuple(
+      fc.constantFrom('LR', 'TD'),
+      fc.array(words, { minLength: 1, maxLength: 4 })
+    )
+  },
+  // A diagram mermaid cannot draw shows its message and its code instead.
+  { weight: 1, arbitrary: fc.constant(['LR', []] as [string, string[]]) }
+)
+const diagramNote = fc.record({
+  above: fc.nat(1),
+  sections: fc.array(fc.record({ diagram, lines: fc.integer({ min: 1, max: 3 }) }), {
+    minLength: 1,
+    maxLength: 4
+  })
+})
+type DiagramNote = { above: number; sections: { diagram: [string, string[]]; lines: number }[] }
+
+// The note's Markdown and its text lines. Drawn again, the same input is new to mote.
+function diagrams({ above, sections }: DiagramNote): { text: string; lines: string[] } {
+  const lines: string[] = []
+  const line = (): string => {
+    lines.push(`第${lines.length + 1}行`)
+    return lines[lines.length - 1]
+  }
+  const blocks = Array.from({ length: above }, line)
+  for (const { diagram, lines: count } of sections) {
+    const [direction, labels] = diagram
+    const nodes = labels.length
+      ? labels.map((label, i) => (i ? `  n${i - 1} --> n${i}[${label}]` : `  n0[${label}]`))
+      : ['  A -->']
+    blocks.push(
+      ['```mermaid', `graph ${direction}`, `  %% ${++drawings}`, ...nodes, '```'].join('\n')
+    )
+    blocks.push(...Array.from({ length: count }, line))
+  }
+  return { text: blocks.join('\n\n'), lines }
+}
+
+// Clicks a text line that is on screen, at a fraction of its text's width, and returns the
+// text of the line the cursor went to and of the line that was clicked.
+async function clickLine(
+  window: Page,
+  lines: string[],
+  which: number,
+  at: number
+): Promise<{ clicked: string; cursor: string }> {
+  const point = await window.evaluate(
+    ({ lines, which, at }) => {
+      const view = document.querySelector('.editor-content .cm-scroller')!.getBoundingClientRect()
+      const shown = [...document.querySelectorAll('.editor-content .cm-content > .cm-line')]
+        .filter((line) => lines.includes(line.textContent ?? ''))
+        .map((line) => {
+          const range = document.createRange()
+          range.selectNodeContents(line)
+          return { text: line.textContent!, box: range.getBoundingClientRect() }
+        })
+        .filter(({ box }) => box.top >= view.top && box.bottom <= view.bottom)
+      const { text, box } = shown[which % shown.length]
+      return { text, x: box.left + (at / 100) * box.width, y: box.top + box.height / 2 }
+    },
+    { lines, which, at }
+  )
+  await window.mouse.click(point.x, point.y)
+  await window.evaluate(frames)
+  const cursor = await window.evaluate(
+    () => document.querySelector('.editor-content .cm-activeLine')?.textContent ?? ''
+  )
+  return { clicked: point.text, cursor }
+}
+
+test('a click on any line of a note with diagrams puts the cursor on that line', async () => {
+  const { app, window } = await start('行内')
+  try {
+    const editor = await openNote(window, '行内')
+    await editor.click()
+    await fc.assert(
+      fc.asyncProperty(
+        diagramNote,
+        fc.nat(),
+        fc.integer({ min: 0, max: 99 }),
+        async (note, which, at) => {
+          const { text, lines } = diagrams(note)
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(text)
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'false')
+          await expect(editor.locator('.mote-mermaid')).toHaveCount(note.sections.length)
+          await expect(editor.locator('.mote-mermaid-pending')).toHaveCount(0)
+          await window.evaluate(frames)
+          const { clicked, cursor } = await clickLine(window, lines, which, at)
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'true')
+          expect(cursor).toBe(clicked)
+        }
+      ),
+      runs(15)
+    )
+  } finally {
+    await app.close()
+  }
+})
