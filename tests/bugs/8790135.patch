@@ -1,0 +1,15 @@
+diff --git a/src/renderer/src/editor/complete.ts b/src/renderer/src/editor/complete.ts
+index 483fc53..64ec4a3 100644
+--- a/src/renderer/src/editor/complete.ts
++++ b/src/renderer/src/editor/complete.ts
+@@ -103,9 +103,7 @@ export const linkCompletion: Extension = [
+   Prec.highest(keymap.of([{ key: 'Enter', run: pickPending }])),
+   autocompletion({
+     override: [linkSource],
+-    icons: false,
+-    activateOnTypingDelay: 0,
+-    interactionDelay: 0
++    icons: false
+   }),
+   EditorState.phrases.of({ Completions: '链接补全' })
+ ]

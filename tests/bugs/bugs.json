@@ -115,6 +115,12 @@
       "bug": "在嵌入的笔记里按下鼠标，焦点和选区离开外面的笔记"
     },
     {
+      "id": "ef32746",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/embeds.test.ts",
+      "bug": "在嵌入笔记里的表格、列表标记或 callout 标题上按下鼠标，焦点离开外面的笔记，接着打的字丢了"
+    },
+    {
       "id": "8790135",
       "runner": "vitest",
       "test": "src/renderer/src/editor/complete.test.ts",
