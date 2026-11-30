@@ -2423,7 +2423,8 @@ svg.lucide {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  width: 292px;
+  /* 292px inside the 6px padding and the 1px border. */
+  width: 306px;
   max-width: calc(100vw - 16px);
   background: var(--background);
   border: 1px solid var(--edge);
