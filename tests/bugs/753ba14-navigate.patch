@@ -1,0 +1,14 @@
+diff --git a/src/main/index.ts b/src/main/index.ts
+index dc76cd2..d8d16dc 100644
+--- a/src/main/index.ts
++++ b/src/main/index.ts
+@@ -782,9 +782,6 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
+       void shell.openExternal(url)
+     }
+   })
+-  mainWindow.webContents.on('will-navigate', (event, url) => {
+-    if (url.split('#')[0] !== mainWindow.webContents.getURL().split('#')[0]) event.preventDefault()
+-  })
+ 
+   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])

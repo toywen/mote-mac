@@ -193,6 +193,12 @@
       "bug": "窗口能导航到别的页面（如拖进来的文件），那个页面拿到 window.mote"
     },
     {
+      "id": "bbc644b",
+      "runner": "playwright",
+      "test": "tests/e2e/window.spec.ts",
+      "bug": "页面跳到 about:blank 时主进程拦不住，窗口变空白，那个页面拿到 window.mote，窗口也关不掉"
+    },
+    {
       "id": "753ba14-open",
       "runner": "playwright",
       "test": "tests/e2e/window.spec.ts",
