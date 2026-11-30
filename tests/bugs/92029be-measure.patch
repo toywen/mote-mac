@@ -1,0 +1,27 @@
+diff --git a/src/renderer/src/editor/mermaid.ts b/src/renderer/src/editor/mermaid.ts
+index c7e962f..6449a24 100644
+--- a/src/renderer/src/editor/mermaid.ts
++++ b/src/renderer/src/editor/mermaid.ts
+@@ -142,15 +142,17 @@ class MermaidWidget extends WidgetType {
+       const scheme = currentScheme()
+       const entry = drawing(this.code, scheme)
+       wanted = scheme
+-      const draw = (done: Drawing): void => {
+-        fill(box, done, this.code)
++      if (entry.done) {
++        fill(box, entry.done, this.code)
+         box.style.minHeight = ''
+-        view.requestMeasure()
++        return
+       }
+-      if (entry.done) return draw(entry.done)
+       // The old drawing stays until the new one is ready.
+       void entry.promise.then((done) => {
+-        if (wanted === scheme) draw(done)
++        if (wanted !== scheme || !box.isConnected) return
++        fill(box, done, this.code)
++        box.style.minHeight = ''
++        view.requestMeasure()
+       })
+     }
+     show()

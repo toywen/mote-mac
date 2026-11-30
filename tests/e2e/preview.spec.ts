@@ -481,3 +481,56 @@ test('614bafc: a click on any line of a note with diagrams puts the cursor on th
     await app.close()
   }
 })
+
+test('92029be-measure: after the scheme changes, even while diagrams draw, a click on any line puts the cursor on that line', async () => {
+  const { app, window } = await start('行内')
+  try {
+    const editor = await openNote(window, '行内')
+    await editor.click()
+    const scheme = async (source: 'light' | 'dark'): Promise<void> => {
+      await app.evaluate(({ nativeTheme }, source) => {
+        nativeTheme.themeSource = source
+      }, source)
+      await expect
+        .poll(() => window.evaluate(() => document.documentElement.dataset.theme))
+        .toBe(source)
+    }
+    const drawn = async (count: number): Promise<void> => {
+      await expect(editor.locator('.mote-mermaid')).toHaveCount(count)
+      await expect(editor.locator('.mote-mermaid-pending')).toHaveCount(0)
+    }
+    // Back to light while the dark drawings are still coming, or once they have all come.
+    const settled = fc.oneof({ weight: 3, arbitrary: fc.constant(false) }, fc.constant(true))
+    await fc.assert(
+      fc.asyncProperty(
+        diagramNote,
+        settled,
+        fc.nat(),
+        fc.integer({ min: 0, max: 99 }),
+        async (note, settled, which, at) => {
+          const { text, lines } = diagrams(note)
+          // mote has the light drawings before the note opens in the dark.
+          await scheme('light')
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(text)
+          await drawn(note.sections.length)
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText('空')
+          await scheme('dark')
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(text)
+          await window.evaluate(frames)
+          if (settled) await drawn(note.sections.length)
+          await scheme('light')
+          await drawn(note.sections.length)
+          await window.evaluate(frames)
+          const { clicked, cursor } = await clickLine(window, lines, which, at)
+          expect(cursor).toBe(clicked)
+        }
+      ),
+      runs(8)
+    )
+  } finally {
+    await app.close()
+  }
+})
