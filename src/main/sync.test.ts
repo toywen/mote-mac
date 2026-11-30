@@ -2,7 +2,14 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Change, CommitItem, ContentHash, Seq, ServerMessage } from 'mote-sync-protocol'
+import {
+  asVaultPath,
+  type Change,
+  type CommitItem,
+  type ContentHash,
+  type Seq,
+  type ServerMessage
+} from 'mote-sync-protocol'
 import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { VaultPath } from '../core/ipc.ts'
@@ -380,7 +387,7 @@ describe('a merge that gives back the local bytes', () => {
     })
 
   it('6470412: sync writes a note to the vault only when its bytes change', async () => {
-    const path = 'n.md' as VaultPath
+    const path = asVaultPath('n.md')
     let run = 0
     await fc.assert(
       fc.asyncProperty(note, note, note, async (synced, local, remote) => {
