@@ -42,6 +42,20 @@ export type VaultInfo = {
   entries: VaultEntry[]
 }
 
+export type RecentVault = {
+  dir: string
+  name: string
+  lastOpenedAt: number
+  exists: boolean
+  openInOtherWindow: boolean
+}
+
+export type CreateVaultInput = {
+  parentDir: string
+  name: string
+  seedWelcome: boolean
+}
+
 export type NoteVersion = { text: string; hash: ContentHash }
 
 export type WriteResult = { ok: true; hash: ContentHash } | { ok: false; disk: NoteVersion | null }
@@ -183,6 +197,8 @@ export type MenuAction =
   | 'prev-tab'
   | 'search'
   | 'reveal-active-file'
+  | 'new-vault'
+  | 'switch-vault'
   | 'choose-vault'
   | 'show-in-folder'
   | 'open-with-default-app'
@@ -207,6 +223,13 @@ export type MenuAction =
 export interface MoteApi {
   getVault(): Promise<VaultInfo | null>
   chooseVault(): Promise<VaultInfo | null>
+  openVault(dir: string): Promise<VaultInfo | null>
+  createVault(input: CreateVaultInput): Promise<VaultInfo>
+  closeVault(): Promise<void>
+  defaultVaultParentDir(): Promise<string>
+  pickVaultParentDir(): Promise<string | null>
+  getRecentVaults(): Promise<RecentVault[]>
+  removeRecentVault(dir: string): Promise<RecentVault[]>
   readNote(dir: string, path: VaultPath): Promise<NoteVersion | null>
   writeNote(
     dir: string,
@@ -274,6 +297,13 @@ export interface MoteApi {
 export const channels = {
   getVault: 'mote:get-vault',
   chooseVault: 'mote:choose-vault',
+  openVault: 'mote:open-vault',
+  createVault: 'mote:create-vault',
+  closeVault: 'mote:close-vault',
+  defaultVaultParentDir: 'mote:default-vault-parent-dir',
+  pickVaultParentDir: 'mote:pick-vault-parent-dir',
+  getRecentVaults: 'mote:get-recent-vaults',
+  removeRecentVault: 'mote:remove-recent-vault',
   newWindow: 'mote:new-window',
   readNote: 'mote:read-note',
   writeNote: 'mote:write-note',

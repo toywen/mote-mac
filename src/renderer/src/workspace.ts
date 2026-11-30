@@ -1,5 +1,6 @@
 import type {
   ContentHash,
+  CreateVaultInput,
   Hit,
   NoteVersion,
   Renamed,
@@ -150,18 +151,56 @@ export class Workspace {
     this.set({ mode: this.state.mode === 'live' ? 'reading' : 'live' })
   }
 
+  private resetForVault(vault: VaultInfo | null): void {
+    this.set({ vault, doc: null, tabs: [], backlinks: null, selection: null })
+    this.visits = []
+    this.visit = -1
+    this.cursors.clear()
+  }
+
+  private async switchVault(
+    load: () => Promise<VaultInfo | null>,
+    rethrow = false
+  ): Promise<VaultInfo | null> {
+    if (this.state.busy) return null
+    this.set({ busy: true, error: '' })
+    try {
+      if (!(await this.flush())) return null
+      const vault = await load()
+      if (vault) this.resetForVault(vault)
+      return vault
+    } catch (error) {
+      if (rethrow) throw error
+      this.fail(error)
+      return null
+    } finally {
+      this.set({ busy: false })
+    }
+  }
+
   async chooseVault(): Promise<void> {
+    await this.switchVault(() => window.mote.chooseVault())
+  }
+
+  async openVault(dir: string): Promise<boolean> {
+    return (await this.switchVault(() => window.mote.openVault(dir))) !== null
+  }
+
+  async createVault(input: CreateVaultInput): Promise<boolean> {
+    const vault = await this.switchVault(() => window.mote.createVault(input), true)
+    if (!vault) return false
+    const welcome = vault.entries.find((e) => e.kind === 'note' && e.path === '开始使用.md')
+    if (welcome) await this.open(welcome.path)
+    return true
+  }
+
+  async closeVault(): Promise<void> {
     if (this.state.busy) return
     this.set({ busy: true, error: '' })
     try {
       if (!(await this.flush())) return
-      const vault = await window.mote.chooseVault()
-      if (vault) {
-        this.set({ vault, doc: null, tabs: [], backlinks: null, selection: null })
-        this.visits = []
-        this.visit = -1
-        this.cursors.clear()
-      }
+      await window.mote.closeVault()
+      this.resetForVault(null)
     } catch (error) {
       this.fail(error)
     } finally {

@@ -8,11 +8,12 @@ import {
   protocol,
   Menu,
   webContents,
-  type IpcMainInvokeEvent
+  type IpcMainInvokeEvent,
+  type WebContents
 } from 'electron'
 import { basename, join, resolve } from 'path'
 import { hostname } from 'node:os'
-import { lstat, readFile, realpath } from 'node:fs/promises'
+import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { optimizer, is } from '@electron-toolkit/utils'
 import { fileScheme } from '../core/fileUrl'
 import {
@@ -22,21 +23,35 @@ import {
   type AiEvent,
   type AiSettingsView,
   type ContentHash,
+  type CreateVaultInput,
   fontModes,
   nextFont,
   type FontMode,
+  type RecentVault,
   type SyncAuthInput,
   type SyncAuthResult,
   type SyncSettingsView,
   type SyncStatusView,
   type ThemeSource,
   type ThemeState,
+  type VaultInfo,
   type VaultPath
 } from '../core/ipc'
 import { serveFile } from './fileProtocol'
 import { isAllowedExternal } from '../core/linkDest'
 import { Vault } from './vault'
-import { getJournalHandler, openToken, readSettings, sealToken, writeSettings } from './appData'
+import { createVaultFolder } from './vaultFs'
+import {
+  clearLastVault,
+  getJournalHandler,
+  openToken,
+  readRecentVaults,
+  readSettings,
+  recordRecentVault,
+  removeStoredRecentVault,
+  sealToken,
+  writeSettings
+} from './appData'
 import type { SyncSettings } from './appData'
 import { SyncController } from './syncController'
 import { syncServerOf } from './syncServer'
@@ -176,6 +191,76 @@ async function currentSyncView(): Promise<SyncSettingsView> {
   return syncView(server.ok ? server.url : '', settings.sync)
 }
 
+function releaseVaultIfUnused(dir: string): void {
+  if (Array.from(vaultDirByWebContentsId.values()).includes(dir)) return
+  const oldV = vaults.get(dir)
+  if (oldV) {
+    oldV.close()
+    vaults.delete(dir)
+  }
+  const oldSync = syncControllers.get(dir)
+  if (oldSync) {
+    syncControllers.delete(dir)
+    void oldSync.stop()
+  }
+}
+
+async function switchWindowVault(sender: WebContents, picked: string): Promise<VaultInfo | null> {
+  const dir = await realpath(resolve(picked)).catch(() => resolve(picked))
+  const dirStat = await stat(dir).catch(() => null)
+  if (!dirStat || !dirStat.isDirectory()) {
+    throw new Error('找不到该文件夹')
+  }
+
+  for (const [wcId, vDir] of vaultDirByWebContentsId.entries()) {
+    if (vDir === dir && wcId !== sender.id) {
+      const otherWin = BrowserWindow.getAllWindows().find((w) => w.webContents.id === wcId)
+      if (otherWin && !otherWin.isDestroyed()) {
+        otherWin.focus()
+        return null
+      }
+    }
+  }
+
+  const next = await getOrOpenVault(dir)
+  const oldDir = vaultDirByWebContentsId.get(sender.id)
+  vaultDirByWebContentsId.set(sender.id, next.dir)
+
+  try {
+    await recordRecentVault(next.dir)
+  } catch {
+    // ignore settings write failure
+  }
+
+  if (oldDir && oldDir !== next.dir) {
+    releaseVaultIfUnused(oldDir)
+  }
+
+  return next.info()
+}
+
+async function listRecentVaultsFor(senderId: number): Promise<RecentVault[]> {
+  const stored = await readRecentVaults()
+  return Promise.all(
+    stored.map(async (item) => {
+      const exists = await stat(item.dir).then(
+        (s) => s.isDirectory(),
+        () => false
+      )
+      const openInOtherWindow = Array.from(vaultDirByWebContentsId.entries()).some(
+        ([wcId, vDir]) => vDir === item.dir && wcId !== senderId
+      )
+      return {
+        dir: item.dir,
+        name: item.name,
+        lastOpenedAt: item.lastOpenedAt,
+        exists,
+        openInOtherWindow
+      }
+    })
+  )
+}
+
 ipcMain.handle(channels.getVault, (event) => {
   const dir = vaultDirByWebContentsId.get(event.sender.id)
   if (dir) return vaults.get(dir)?.info() ?? null
@@ -195,49 +280,58 @@ ipcMain.handle(channels.chooseVault, async (event) => {
     })
     const picked = choice.filePaths[0]
     if (choice.canceled || !picked) return null
-    const dir = await realpath(picked).catch(() => picked)
-
-    for (const [wcId, vDir] of vaultDirByWebContentsId.entries()) {
-      if (vDir === dir && wcId !== event.sender.id) {
-        const otherWin = BrowserWindow.getAllWindows().find((w) => w.webContents.id === wcId)
-        if (otherWin && !otherWin.isDestroyed()) {
-          otherWin.focus()
-          return null
-        }
-      }
-    }
-
-    const next = await getOrOpenVault(dir)
-    const oldDir = vaultDirByWebContentsId.get(event.sender.id)
-    vaultDirByWebContentsId.set(event.sender.id, next.dir)
-
-    try {
-      await writeSettings({ lastVault: next.dir })
-    } catch {
-      // ignore settings write failure
-    }
-
-    if (
-      oldDir &&
-      oldDir !== next.dir &&
-      !Array.from(vaultDirByWebContentsId.values()).includes(oldDir)
-    ) {
-      const oldV = vaults.get(oldDir)
-      if (oldV) {
-        oldV.close()
-        vaults.delete(oldDir)
-        const oldSync = syncControllers.get(oldDir)
-        if (oldSync) {
-          syncControllers.delete(oldDir)
-          void oldSync.stop()
-        }
-      }
-    }
-
-    return next.info()
+    return await switchWindowVault(event.sender, picked)
   } finally {
     choosingVault = false
   }
+})
+
+ipcMain.handle(channels.openVault, (_event, dir: string) => {
+  return switchWindowVault(_event.sender, dir)
+})
+
+ipcMain.handle(channels.createVault, async (event, input: CreateVaultInput) => {
+  const dir = await createVaultFolder(input.parentDir, input.name, input.seedWelcome)
+  const opened = await switchWindowVault(event.sender, dir)
+  if (!opened) throw new Error('无法打开新建的笔记库')
+  return opened
+})
+
+ipcMain.handle(channels.closeVault, async (event) => {
+  const oldDir = vaultDirByWebContentsId.get(event.sender.id)
+  vaultDirByWebContentsId.delete(event.sender.id)
+  if (oldDir) releaseVaultIfUnused(oldDir)
+  try {
+    await clearLastVault()
+  } catch {
+    // ignore settings write failure
+  }
+})
+
+ipcMain.handle(channels.defaultVaultParentDir, () => app.getPath('documents'))
+
+ipcMain.handle(channels.pickVaultParentDir, async (event) => {
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  if (!owner || choosingVault) return null
+  choosingVault = true
+  try {
+    const choice = await dialog.showOpenDialog(owner, {
+      title: '选择保存位置',
+      defaultPath: app.getPath('documents'),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (choice.canceled || !choice.filePaths[0]) return null
+    return await realpath(choice.filePaths[0]).catch(() => choice.filePaths[0])
+  } finally {
+    choosingVault = false
+  }
+})
+
+ipcMain.handle(channels.getRecentVaults, (event) => listRecentVaultsFor(event.sender.id))
+
+ipcMain.handle(channels.removeRecentVault, async (event, dir: string) => {
+  await removeStoredRecentVault(dir)
+  return listRecentVaultsFor(event.sender.id)
 })
 
 ipcMain.handle(channels.newWindow, async (event, dir?: string) => {
@@ -619,7 +713,9 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
 
   if (initialVaultDir) {
     try {
-      await getOrOpenVault(initialVaultDir)
+      const opened = await getOrOpenVault(initialVaultDir)
+      initialVaultDir = opened.dir
+      void recordRecentVault(opened.dir).catch(() => {})
     } catch {
       initialVaultDir = undefined
     }
@@ -667,13 +763,7 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
     windows.delete(mainWindow)
     const dir = vaultDirByWebContentsId.get(webContentsId)
     vaultDirByWebContentsId.delete(webContentsId)
-    if (dir && !Array.from(vaultDirByWebContentsId.values()).includes(dir)) {
-      const v = vaults.get(dir)
-      if (v) {
-        v.close()
-        vaults.delete(dir)
-      }
-    }
+    if (dir) releaseVaultIfUnused(dir)
     if (quitting && windows.size === 0) app.quit()
   })
 

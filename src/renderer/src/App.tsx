@@ -2,9 +2,9 @@ import {
   ArrowUpDown,
   BookOpen,
   Check,
+  ChevronDown,
   ExternalLink,
   FilePlus,
-  FolderOpen,
   FolderPlus,
   Locate,
   PanelLeft,
@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { EditorView } from '@codemirror/view'
 import { AssistantPane } from './AssistantPane'
+import { CreateVaultModal } from './CreateVaultModal'
 import { FileTree, type FileTreeHandle } from './FileTree'
 import { type SortOrder } from './tree'
 import { nextFont, type FontMode } from '../../core/ipc'
@@ -36,6 +37,9 @@ import { SyncSettings } from './SyncSettings'
 import { syncStatusDetail, syncStatusText } from './syncText'
 import { TabBar } from './TabBar'
 import { UpdateNotification } from './UpdateNotification'
+import { VaultSwitcherModal } from './VaultSwitcherModal'
+import { VaultSwitcherPopover } from './VaultSwitcherPopover'
+import { WelcomeView } from './WelcomeView'
 import { executeFormatting, type FormatAction } from './editor/formatting'
 import { workspace } from './workspace'
 
@@ -61,6 +65,9 @@ function App(): React.JSX.Element {
   const [searchFocus, setSearchFocus] = useState(0)
   const [backlinksOpen, setBacklinksOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [vaultMenuPos, setVaultMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const [vaultSwitcherOpen, setVaultSwitcherOpen] = useState(false)
+  const [createVaultMode, setCreateVaultMode] = useState<'normal' | 'sync-restore' | null>(null)
   // The pane stays mounted once opened, so closing it keeps the conversation for this window.
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [assistantMounted, setAssistantMounted] = useState(false)
@@ -153,6 +160,10 @@ function App(): React.JSX.Element {
       } else if (event.metaKey && !event.shiftKey && !event.altKey && event.code === 'KeyO') {
         event.preventDefault()
         setQuickOpen(true)
+      } else if (event.metaKey && event.shiftKey && !event.altKey && event.code === 'KeyO') {
+        event.preventDefault()
+        setVaultMenuPos(null)
+        setVaultSwitcherOpen((open) => !open)
       } else if (event.metaKey && event.shiftKey && !event.altKey && event.code === 'KeyF') {
         event.preventDefault()
         // Text selected in the editor fills the search box, quoted when it has a space.
@@ -251,6 +262,15 @@ function App(): React.JSX.Element {
           setSearchFocus((id) => id + 1)
           break
         }
+        case 'new-vault':
+          setVaultMenuPos(null)
+          setVaultSwitcherOpen(false)
+          setCreateVaultMode('normal')
+          break
+        case 'switch-vault':
+          setVaultMenuPos(null)
+          setVaultSwitcherOpen(true)
+          break
         case 'choose-vault':
           void workspace.chooseVault()
           break
@@ -320,180 +340,201 @@ function App(): React.JSX.Element {
     return () => offMenu()
   }, [doc, vault, mode, busy, toggleAssistant])
 
+  const vaultName = vault ? vault.dir.split('/').pop() || '/' : ''
+
   return (
-    <div className={sidebarOpen ? 'layout' : 'layout sidebar-hidden'}>
-      <aside id="file-sidebar" className="pane sidebar" aria-label="侧栏">
-        <header className="pane-header" />
-        {vault && sidebarView === 'search' && (
-          <SearchPanel
-            key={vault.dir}
-            query={searchQuery}
-            onQuery={setSearchQuery}
-            focusId={searchFocus}
-            onClose={() => setSidebarView('files')}
-          />
-        )}
-        {vault && sidebarView === 'files' && (
-          <>
-            <div
-              className="vault-header"
-              onContextMenu={(e) => {
-                if (e.target instanceof HTMLElement && e.target.closest('button')) {
-                  return
-                }
-                e.preventDefault()
-                fileTreeRef.current?.openRootContextMenu(e.clientX, e.clientY)
-              }}
-            >
-              <div className="vault-name" title={vault.dir}>
-                {vault.dir.split('/').pop() || '/'}
-              </div>
-              <div className="vault-actions">
-                <button
-                  className="icon-button"
-                  type="button"
-                  title="搜索（⌘⇧F）"
-                  aria-label="搜索"
-                  onClick={() => {
-                    setSidebarView('search')
-                    setSearchFocus((id) => id + 1)
-                  }}
-                >
-                  <Search size={14} strokeWidth={1.5} />
-                </button>
-                <button
-                  className={`icon-button ${sortMenuPos ? 'is-active' : ''}`}
-                  type="button"
-                  title={
-                    sortOrder === 'name-asc'
-                      ? '排序方式：文件名（从 A 到 Z）'
-                      : '排序方式：文件名（从 Z 到 A）'
+    <div className={vault ? (sidebarOpen ? 'layout' : 'layout sidebar-hidden') : 'layout no-vault'}>
+      {vault && (
+        <aside id="file-sidebar" className="pane sidebar" aria-label="侧栏">
+          <header className="pane-header" />
+          {sidebarView === 'search' && (
+            <SearchPanel
+              key={vault.dir}
+              query={searchQuery}
+              onQuery={setSearchQuery}
+              focusId={searchFocus}
+              onClose={() => setSidebarView('files')}
+            />
+          )}
+          {sidebarView === 'files' && (
+            <>
+              <div
+                className="vault-header"
+                onContextMenu={(e) => {
+                  if (e.target instanceof HTMLElement && e.target.closest('button')) {
+                    return
                   }
-                  aria-label="更改排序方式"
+                  e.preventDefault()
+                  fileTreeRef.current?.openRootContextMenu(e.clientX, e.clientY)
+                }}
+              >
+                <button
+                  type="button"
+                  className={`vault-switcher-trigger ${vaultMenuPos ? 'is-open' : ''}`}
+                  title={`切换或管理笔记库：${vault.dir}（⌘⇧O）`}
+                  aria-label={`当前笔记库 ${vaultName}，点击切换`}
                   aria-haspopup="menu"
-                  aria-expanded={Boolean(sortMenuPos)}
+                  aria-expanded={Boolean(vaultMenuPos)}
                   onClick={(e) => {
-                    if (sortMenuPos) {
-                      setSortMenuPos(null)
+                    if (vaultMenuPos) {
+                      setVaultMenuPos(null)
                     } else {
                       const rect = e.currentTarget.getBoundingClientRect()
-                      setSortMenuPos({
-                        top: rect.bottom + 4,
-                        left: Math.max(8, Math.min(rect.left - 40, window.innerWidth - 170))
-                      })
+                      setVaultMenuPos({ top: rect.bottom + 4, left: Math.max(8, rect.left) })
                     }
                   }}
                 >
-                  <ArrowUpDown size={14} strokeWidth={1.5} />
+                  <span className="vault-seal" aria-hidden="true">
+                    {vaultName.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="vault-name-text">{vaultName}</span>
+                  <ChevronDown size={13} strokeWidth={1.8} className="vault-chevron" />
                 </button>
-                <button
-                  className="icon-button"
-                  type="button"
-                  title="定位当前笔记"
-                  aria-label="定位当前笔记"
-                  disabled={!doc}
-                  onClick={() => {
-                    setSidebarOpen(true)
-                    setSidebarView('files')
-                    if (doc?.path) {
-                      fileTreeRef.current?.reveal(doc.path)
+                <div className="vault-actions">
+                  <button
+                    className="icon-button"
+                    type="button"
+                    title="搜索（⌘⇧F）"
+                    aria-label="搜索"
+                    onClick={() => {
+                      setSidebarView('search')
+                      setSearchFocus((id) => id + 1)
+                    }}
+                  >
+                    <Search size={14} strokeWidth={1.5} />
+                  </button>
+                  <button
+                    className={`icon-button ${sortMenuPos ? 'is-active' : ''}`}
+                    type="button"
+                    title={
+                      sortOrder === 'name-asc'
+                        ? '排序方式：文件名（从 A 到 Z）'
+                        : '排序方式：文件名（从 Z 到 A）'
                     }
-                  }}
-                >
-                  <Locate size={14} strokeWidth={1.5} />
-                </button>
-                <button
-                  className="icon-button"
-                  type="button"
-                  title="新建笔记（⌘N）"
-                  aria-label="新建笔记"
-                  onClick={() => void fileTreeRef.current?.createNote()}
-                >
-                  <FilePlus size={14} strokeWidth={1.5} />
-                </button>
-                <button
-                  className="icon-button"
-                  type="button"
-                  title="新建文件夹"
-                  aria-label="新建文件夹"
-                  onClick={() => void fileTreeRef.current?.createFolder()}
-                >
-                  <FolderPlus size={14} strokeWidth={1.5} />
-                </button>
+                    aria-label="更改排序方式"
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(sortMenuPos)}
+                    onClick={(e) => {
+                      if (sortMenuPos) {
+                        setSortMenuPos(null)
+                      } else {
+                        const rect = e.currentTarget.getBoundingClientRect()
+                        setSortMenuPos({
+                          top: rect.bottom + 4,
+                          left: Math.max(8, Math.min(rect.left - 40, window.innerWidth - 170))
+                        })
+                      }
+                    }}
+                  >
+                    <ArrowUpDown size={14} strokeWidth={1.5} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    title="定位当前笔记"
+                    aria-label="定位当前笔记"
+                    disabled={!doc}
+                    onClick={() => {
+                      setSidebarOpen(true)
+                      setSidebarView('files')
+                      if (doc?.path) {
+                        fileTreeRef.current?.reveal(doc.path)
+                      }
+                    }}
+                  >
+                    <Locate size={14} strokeWidth={1.5} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    title="新建笔记（⌘N）"
+                    aria-label="新建笔记"
+                    onClick={() => void fileTreeRef.current?.createNote()}
+                  >
+                    <FilePlus size={14} strokeWidth={1.5} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    title="新建文件夹"
+                    aria-label="新建文件夹"
+                    onClick={() => void fileTreeRef.current?.createFolder()}
+                  >
+                    <FolderPlus size={14} strokeWidth={1.5} />
+                  </button>
+                </div>
               </div>
-            </div>
-            {sortMenuPos && (
-              <MenuLayer onClose={closeSortMenu}>
-                <ul
-                  className="context-menu"
-                  style={{
-                    position: 'fixed',
-                    top: sortMenuPos.top,
-                    left: sortMenuPos.left
-                  }}
-                  role="menu"
-                  aria-label="排序选项"
-                >
-                  <li role="none">
-                    <button
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={sortOrder === 'name-asc'}
-                      className={`context-menu-item ${sortOrder === 'name-asc' ? 'is-active' : ''}`}
-                      onClick={() => handleSortChange('name-asc')}
-                    >
-                      <Check
-                        size={13}
-                        strokeWidth={2}
-                        style={{
-                          visibility: sortOrder === 'name-asc' ? 'visible' : 'hidden'
-                        }}
-                      />
-                      <span>文件名（从 A 到 Z）</span>
-                    </button>
-                  </li>
-                  <li role="none">
-                    <button
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={sortOrder === 'name-desc'}
-                      className={`context-menu-item ${sortOrder === 'name-desc' ? 'is-active' : ''}`}
-                      onClick={() => handleSortChange('name-desc')}
-                    >
-                      <Check
-                        size={13}
-                        strokeWidth={2}
-                        style={{
-                          visibility: sortOrder === 'name-desc' ? 'visible' : 'hidden'
-                        }}
-                      />
-                      <span>文件名（从 Z 到 A）</span>
-                    </button>
-                  </li>
-                </ul>
-              </MenuLayer>
-            )}
-            <nav
-              className="tree-scroll"
-              aria-label="笔记库"
-              onContextMenu={(e) => {
-                if (e.target instanceof HTMLElement && e.target.closest('.tree-row')) {
-                  return
-                }
-                e.preventDefault()
-                fileTreeRef.current?.openRootContextMenu(e.clientX, e.clientY)
-              }}
-            >
-              <FileTree
-                ref={fileTreeRef}
-                vault={vault}
-                selected={doc?.path}
-                sortOrder={sortOrder}
-              />
-            </nav>
-          </>
-        )}
-        {vault && (
+              {sortMenuPos && (
+                <MenuLayer onClose={closeSortMenu}>
+                  <ul
+                    className="context-menu"
+                    style={{
+                      position: 'fixed',
+                      top: sortMenuPos.top,
+                      left: sortMenuPos.left
+                    }}
+                    role="menu"
+                    aria-label="排序选项"
+                  >
+                    <li role="none">
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={sortOrder === 'name-asc'}
+                        className={`context-menu-item ${sortOrder === 'name-asc' ? 'is-active' : ''}`}
+                        onClick={() => handleSortChange('name-asc')}
+                      >
+                        <Check
+                          size={13}
+                          strokeWidth={2}
+                          style={{
+                            visibility: sortOrder === 'name-asc' ? 'visible' : 'hidden'
+                          }}
+                        />
+                        <span>文件名（从 A 到 Z）</span>
+                      </button>
+                    </li>
+                    <li role="none">
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={sortOrder === 'name-desc'}
+                        className={`context-menu-item ${sortOrder === 'name-desc' ? 'is-active' : ''}`}
+                        onClick={() => handleSortChange('name-desc')}
+                      >
+                        <Check
+                          size={13}
+                          strokeWidth={2}
+                          style={{
+                            visibility: sortOrder === 'name-desc' ? 'visible' : 'hidden'
+                          }}
+                        />
+                        <span>文件名（从 Z 到 A）</span>
+                      </button>
+                    </li>
+                  </ul>
+                </MenuLayer>
+              )}
+              <nav
+                className="tree-scroll"
+                aria-label="笔记库"
+                onContextMenu={(e) => {
+                  if (e.target instanceof HTMLElement && e.target.closest('.tree-row')) {
+                    return
+                  }
+                  e.preventDefault()
+                  fileTreeRef.current?.openRootContextMenu(e.clientX, e.clientY)
+                }}
+              >
+                <FileTree
+                  ref={fileTreeRef}
+                  vault={vault}
+                  selected={doc?.path}
+                  sortOrder={sortOrder}
+                />
+              </nav>
+            </>
+          )}
           <button
             type="button"
             className={`sync-status is-${syncStatus?.state ?? 'unset'}`}
@@ -508,12 +549,12 @@ function App(): React.JSX.Element {
             />
             <span>{syncStatusText(syncStatus)}</span>
           </button>
-        )}
-      </aside>
+        </aside>
+      )}
       <main className="pane editor" aria-label="编辑器">
-        <header className="pane-header">
-          <div className="editor-title">
-            {vault && (
+        {vault && (
+          <header className="pane-header">
+            <div className="editor-title">
               <button
                 className={`icon-button ${sidebarOpen ? 'is-active' : ''}`}
                 type="button"
@@ -525,8 +566,6 @@ function App(): React.JSX.Element {
               >
                 <PanelLeft size={16} strokeWidth={1.5} />
               </button>
-            )}
-            {vault ? (
               <TabBar
                 tabs={tabs}
                 activePath={doc?.path}
@@ -537,12 +576,8 @@ function App(): React.JSX.Element {
                   fileTreeRef.current?.reveal(path)
                 }}
               />
-            ) : (
-              <h1>mote</h1>
-            )}
-          </div>
-          <div className="editor-actions">
-            {vault && (
+            </div>
+            <div className="editor-actions">
               <button
                 className={`icon-button ${assistantOpen ? 'is-active' : ''}`}
                 type="button"
@@ -553,49 +588,49 @@ function App(): React.JSX.Element {
               >
                 <Sparkles size={15} strokeWidth={1.5} />
               </button>
-            )}
-            {doc && backlinks?.path === doc.path && backlinks.hits.length > 0 && (
-              <button
-                type="button"
-                className="title-relation-badge"
-                onClick={() => setBacklinksOpen((open) => !open)}
-                title={`反向链接 (${backlinks.hits.length})`}
-                aria-expanded={backlinksOpen}
-              >
-                <span className="hit-count" role="status" aria-label="反向链接数">
-                  {backlinks.hits.length}
-                </span>
-                <span>处引用</span>
-              </button>
-            )}
-            {doc && (doc.kind === 'html' || doc.kind === 'image' || doc.kind === 'pdf') && (
-              <button
-                className="icon-button"
-                type="button"
-                title="在系统默认应用中打开"
-                aria-label="在系统默认应用中打开"
-                onClick={() => void workspace.openFile(doc.path)}
-              >
-                <ExternalLink size={16} strokeWidth={1.5} />
-              </button>
-            )}
-            {doc && doc.kind !== 'html' && doc.kind !== 'image' && doc.kind !== 'pdf' && (
-              <button
-                className="icon-button"
-                type="button"
-                title={`${modeAction}（⌘E）`}
-                aria-label={modeAction}
-                onClick={() => workspace.toggleMode()}
-              >
-                {mode === 'live' ? (
-                  <BookOpen size={16} strokeWidth={1.5} />
-                ) : (
-                  <PencilLine size={16} strokeWidth={1.5} />
-                )}
-              </button>
-            )}
-          </div>
-        </header>
+              {doc && backlinks?.path === doc.path && backlinks.hits.length > 0 && (
+                <button
+                  type="button"
+                  className="title-relation-badge"
+                  onClick={() => setBacklinksOpen((open) => !open)}
+                  title={`反向链接 (${backlinks.hits.length})`}
+                  aria-expanded={backlinksOpen}
+                >
+                  <span className="hit-count" role="status" aria-label="反向链接数">
+                    {backlinks.hits.length}
+                  </span>
+                  <span>处引用</span>
+                </button>
+              )}
+              {doc && (doc.kind === 'html' || doc.kind === 'image' || doc.kind === 'pdf') && (
+                <button
+                  className="icon-button"
+                  type="button"
+                  title="在系统默认应用中打开"
+                  aria-label="在系统默认应用中打开"
+                  onClick={() => void workspace.openFile(doc.path)}
+                >
+                  <ExternalLink size={16} strokeWidth={1.5} />
+                </button>
+              )}
+              {doc && doc.kind !== 'html' && doc.kind !== 'image' && doc.kind !== 'pdf' && (
+                <button
+                  className="icon-button"
+                  type="button"
+                  title={`${modeAction}（⌘E）`}
+                  aria-label={modeAction}
+                  onClick={() => workspace.toggleMode()}
+                >
+                  {mode === 'live' ? (
+                    <BookOpen size={16} strokeWidth={1.5} />
+                  ) : (
+                    <PencilLine size={16} strokeWidth={1.5} />
+                  )}
+                </button>
+              )}
+            </div>
+          </header>
+        )}
         <UpdateNotification />
         {error && (
           <div className="notice" role="alert">
@@ -643,25 +678,24 @@ function App(): React.JSX.Element {
               vault={vault}
             />
           )
-        ) : (
+        ) : vault ? (
           <div className="empty">
-            {!vault && !busy && (
-              <button
-                className="open-button"
-                type="button"
-                onClick={() => void workspace.chooseVault()}
-              >
-                <FolderOpen size={16} strokeWidth={1.5} />
-                打开笔记库
-              </button>
-            )}
-            {vault &&
-              (doc
-                ? isHtmlPath(doc.path)
-                  ? '文件已从磁盘删除'
-                  : '笔记已从磁盘删除'
-                : '选择一篇笔记')}
+            {doc
+              ? isHtmlPath(doc.path)
+                ? '文件已从磁盘删除'
+                : '笔记已从磁盘删除'
+              : '选择一篇笔记'}
           </div>
+        ) : !busy ? (
+          <WelcomeView
+            onCreateVault={() => setCreateVaultMode('normal')}
+            onChooseVault={() => void workspace.chooseVault()}
+            onOpenRecent={(dir) => void workspace.openVault(dir)}
+            onSyncRestore={() => setCreateVaultMode('sync-restore')}
+            onToggleTheme={() => void window.mote?.toggleTheme?.()}
+          />
+        ) : (
+          <div className="empty" />
         )}
       </main>
       {vault && assistantMounted && (
@@ -703,6 +737,47 @@ function App(): React.JSX.Element {
       )}
       {quickOpen && vault && (
         <QuickOpen entries={vault.entries} onClose={() => setQuickOpen(false)} />
+      )}
+      {vaultMenuPos && vault && (
+        <VaultSwitcherPopover
+          currentDir={vault.dir}
+          pos={vaultMenuPos}
+          onClose={() => setVaultMenuPos(null)}
+          onSelectVault={(dir) => void workspace.openVault(dir)}
+          onOpenNewWindow={(dir) => void window.mote.newWindow(dir)}
+          onCreateVault={() => setCreateVaultMode('normal')}
+          onChooseFolder={() => void workspace.chooseVault()}
+          onCloseVault={() => void workspace.closeVault()}
+        />
+      )}
+      {vaultSwitcherOpen && (
+        <VaultSwitcherModal
+          currentDir={vault?.dir}
+          onClose={() => setVaultSwitcherOpen(false)}
+          onSelectVault={(dir, inNewWindow) => {
+            if (inNewWindow) {
+              void window.mote.newWindow(dir)
+            } else {
+              void workspace.openVault(dir)
+            }
+          }}
+          onCreateVault={() => setCreateVaultMode('normal')}
+          onChooseFolder={() => void workspace.chooseVault()}
+        />
+      )}
+      {createVaultMode && (
+        <CreateVaultModal
+          syncRestore={createVaultMode === 'sync-restore'}
+          onClose={() => setCreateVaultMode(null)}
+          onSubmit={async (input) => {
+            const wasSync = createVaultMode === 'sync-restore'
+            const ok = await workspace.createVault(input)
+            if (ok) {
+              setCreateVaultMode(null)
+              if (wasSync) setSettingsOpen(true)
+            }
+          }}
+        />
       )}
       {settingsOpen && vault && (
         <SyncSettings dir={vault.dir} onClose={() => setSettingsOpen(false)} />

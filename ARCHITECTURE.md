@@ -82,6 +82,10 @@
 | `src/renderer/src/SearchPanel.tsx` | 左侧栏的搜索视图 |
 | `src/renderer/src/AssistantPane.tsx`、`assistant.css` | 右侧助手栏：填 API key、选范围、提问、显示回答和来源、把回答插入笔记。回答用 `noteView()` 的只读视图画 |
 | `src/renderer/src/UpdateNotification.tsx` | 应用更新提示横幅与下载/重启更新交互组件 |
+| `src/renderer/src/WelcomeView.tsx` | 无笔记库时的启动引导页：新建、打开、同步恢复与最近笔记库列表 |
+| `src/renderer/src/CreateVaultModal.tsx` | 新建笔记库弹窗：名称、保存位置与引导笔记选项 |
+| `src/renderer/src/VaultSwitcherPopover.tsx` | 侧栏顶部笔记库下拉切换浮层，支持当前窗口切换、新窗口打开与移除记录 |
+| `src/renderer/src/VaultSwitcherModal.tsx` | `Cmd+Shift+O` 快速切换笔记库弹窗，支持搜索过滤与键盘操作 |
 | `tools/` | 审计笔记库、哈希对比、性能测量等命令行工具 |
 | `tests/e2e/` | Playwright 的 Electron 测试 |
 | `tests/fixtures/vaults/` | 测试笔记库 |

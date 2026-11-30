@@ -54,3 +54,60 @@ export async function overwrite(file: FileHandle, bytes: Buffer): Promise<void> 
 export function move(from: InVault, to: InVault): Promise<void> {
   return rename(from, to)
 }
+
+const WELCOME_NOTE = `# 开始使用
+
+欢迎来到你的新笔记库。这里的所有笔记都以纯本地 Markdown 文件保存。
+
+## 常用操作
+
+- **新建笔记**：按 \`⌘N\`，或点击左侧栏右上角的新建按钮
+- **快速打开**：按 \`⌘O\`，输入笔记名立即跳转
+- **建立双链**：输入 \`[[\` 自动补全笔记名，例如 [[开始使用]]
+- **切换笔记库**：按 \`⌘⇧O\`，或点击左侧栏顶部的笔记库名称
+- **切换阅读模式**：按 \`⌘E\`
+`
+
+export async function createVaultFolder(
+  parentDir: string,
+  name: string,
+  seedWelcome: boolean
+): Promise<string> {
+  const cleanName = name.trim()
+  if (
+    !cleanName ||
+    cleanName === '.' ||
+    cleanName === '..' ||
+    cleanName.startsWith('.') ||
+    /[\\/\0:]/.test(cleanName)
+  ) {
+    throw new Error('笔记库名称不能包含斜杠、冒号或以点开头')
+  }
+
+  let parentReal: string
+  try {
+    const info = await lstat(parentDir)
+    if (!info.isDirectory()) throw new Error('保存位置不是文件夹')
+    parentReal = await realpath(parentDir)
+  } catch (error) {
+    if (error instanceof Error && error.message === '保存位置不是文件夹') throw error
+    throw new Error('保存位置不存在或无法访问', { cause: error })
+  }
+
+  const target = join(parentReal, cleanName)
+  try {
+    await mkdir(target)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(`「${cleanName}」已存在，请换一个名称`, { cause: error })
+    }
+    throw error
+  }
+
+  const targetReal = await realpath(target)
+  if (seedWelcome) {
+    const welcomeFile = await locate(targetReal, '开始使用.md')
+    await createFile(welcomeFile, Buffer.from(WELCOME_NOTE, 'utf8'))
+  }
+  return targetReal
+}

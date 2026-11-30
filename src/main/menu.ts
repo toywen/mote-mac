@@ -127,8 +127,16 @@ export function buildApplicationMenu(onCreateWindow?: (win?: BaseWindow | null) 
         },
         { type: 'separator' as const },
         {
-          label: '打开笔记库...',
+          label: '新建笔记库...',
+          click: (_item, win) => sendAction('new-vault', win)
+        },
+        {
+          label: '切换笔记库...',
           accelerator: 'CmdOrCtrl+Shift+O',
+          click: (_item, win) => sendAction('switch-vault', win)
+        },
+        {
+          label: '打开本地文件夹...',
           click: (_item, win) => sendAction('choose-vault', win)
         },
         {

@@ -15,6 +15,13 @@ import type { UpdateStatus } from '../core/updaterTypes'
 const mote: MoteApi = {
   getVault: () => ipcRenderer.invoke(channels.getVault),
   chooseVault: () => ipcRenderer.invoke(channels.chooseVault),
+  openVault: (dir) => ipcRenderer.invoke(channels.openVault, dir),
+  createVault: (input) => ipcRenderer.invoke(channels.createVault, input),
+  closeVault: () => ipcRenderer.invoke(channels.closeVault),
+  defaultVaultParentDir: () => ipcRenderer.invoke(channels.defaultVaultParentDir),
+  pickVaultParentDir: () => ipcRenderer.invoke(channels.pickVaultParentDir),
+  getRecentVaults: () => ipcRenderer.invoke(channels.getRecentVaults),
+  removeRecentVault: (dir) => ipcRenderer.invoke(channels.removeRecentVault, dir),
   readNote: (dir, path) => ipcRenderer.invoke(channels.readNote, dir, path),
   writeNote: (dir, path, text, baseHash) =>
     ipcRenderer.invoke(channels.writeNote, dir, path, text, baseHash),

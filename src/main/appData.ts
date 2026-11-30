@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import type { FontMode, ThemeSource } from '../core/ipc'
 import type { JournalHandler, RenameJournal } from './vault'
@@ -15,8 +15,15 @@ export type SyncSettings = {
   vaultId?: string
 }
 
+export type StoredRecentVault = {
+  dir: string
+  name: string
+  lastOpenedAt: number
+}
+
 export type AppSettings = {
   lastVault?: string
+  recentVaults?: StoredRecentVault[]
   theme?: ThemeSource
   font?: FontMode
   /** The sync service to use instead of the deployed one. Set by hand in settings.json. */
@@ -52,13 +59,68 @@ export async function readSettings(): Promise<AppSettings> {
   }
 }
 
+const RECENT_VAULTS_LIMIT = 12
+let writeQueue: Promise<void> = Promise.resolve()
+
 export async function writeSettings(update: Partial<AppSettings>): Promise<void> {
+  const run = async (): Promise<void> => {
+    const current = await readSettings()
+    const next = { ...current, ...update }
+    await mkdir(app.getPath('userData'), { recursive: true })
+    const tmp = settingsFile() + '.tmp'
+    await writeFile(tmp, JSON.stringify(next))
+    await rename(tmp, settingsFile())
+  }
+  writeQueue = writeQueue.then(run, run)
+  return writeQueue
+}
+
+function normalizeRecentVaults(settings: AppSettings): StoredRecentVault[] {
+  const list = Array.isArray(settings.recentVaults)
+    ? settings.recentVaults.filter(
+        (item): item is StoredRecentVault =>
+          Boolean(item) && typeof item.dir === 'string' && item.dir.length > 0
+      )
+    : []
+  if (list.length === 0 && typeof settings.lastVault === 'string' && settings.lastVault) {
+    return [
+      {
+        dir: settings.lastVault,
+        name: basename(settings.lastVault) || settings.lastVault,
+        lastOpenedAt: Date.now()
+      }
+    ]
+  }
+  return list
+}
+
+export async function readRecentVaults(): Promise<StoredRecentVault[]> {
+  return normalizeRecentVaults(await readSettings())
+}
+
+export async function recordRecentVault(dir: string): Promise<void> {
   const current = await readSettings()
-  const next = { ...current, ...update }
-  await mkdir(app.getPath('userData'), { recursive: true })
-  const tmp = settingsFile() + '.tmp'
-  await writeFile(tmp, JSON.stringify(next))
-  await rename(tmp, settingsFile())
+  const existing = normalizeRecentVaults(current).filter((item) => item.dir !== dir)
+  const next: StoredRecentVault[] = [
+    { dir, name: basename(dir) || dir, lastOpenedAt: Date.now() },
+    ...existing
+  ].slice(0, RECENT_VAULTS_LIMIT)
+  await writeSettings({ lastVault: dir, recentVaults: next })
+}
+
+export async function removeStoredRecentVault(dir: string): Promise<StoredRecentVault[]> {
+  const current = await readSettings()
+  const next = normalizeRecentVaults(current).filter((item) => item.dir !== dir)
+  const update: Partial<AppSettings> = { recentVaults: next }
+  if (current.lastVault === dir) {
+    update.lastVault = next[0]?.dir
+  }
+  await writeSettings(update)
+  return next
+}
+
+export async function clearLastVault(): Promise<void> {
+  await writeSettings({ lastVault: undefined })
 }
 
 export function getJournalHandler(dir: string): JournalHandler {

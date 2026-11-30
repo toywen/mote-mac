@@ -5,12 +5,19 @@ import { launch, openVault } from './app'
 
 test('the main window shows the panes', async () => {
   const info = test.info()
+  const vault = info.outputPath('smoke-vault')
+  await cp('tests/fixtures/vaults/basic', vault, { recursive: true })
   const app = await launch(info.outputPath('settings'))
   try {
     const window = await app.firstWindow()
+    await expect(window.getByRole('main', { name: '编辑器' })).toBeVisible()
+    await expect(window.getByRole('button', { name: '新建笔记库' })).toBeVisible()
+    await expect(window.getByRole('button', { name: '打开笔记库' })).toBeVisible()
+    await expect(window.getByRole('complementary', { name: '侧栏' })).toHaveCount(0)
+
+    await openVault(app, window, vault)
     await expect(window.getByRole('complementary', { name: '侧栏' })).toBeVisible()
     await expect(window.getByRole('main', { name: '编辑器' })).toBeVisible()
-    await expect(window.getByRole('button', { name: '打开笔记库' })).toBeVisible()
     await window.screenshot({ path: info.outputPath('smoke.png') })
   } finally {
     await app.close()
