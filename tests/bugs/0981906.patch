@@ -1,0 +1,78 @@
+diff --git a/src/core/updaterTypes.ts b/src/core/updaterTypes.ts
+index 025c6ba..03850a3 100644
+--- a/src/core/updaterTypes.ts
++++ b/src/core/updaterTypes.ts
+@@ -68,21 +68,16 @@ export function pickBestAsset(
+   assets: ReleaseAsset[],
+   targetArch: string = process.arch
+ ): ReleaseAsset | null {
+-  const isArm = targetArch === 'arm64'
+-  const archMatch = isArm ? 'arm64' : 'x64'
+-  const oppositeArch = isArm ? 'x64' : 'arm64'
+-
+   const macAssets = assets.filter((a) => {
+     const name = a.name.toLowerCase()
+-    if (!name.endsWith('.dmg') && !name.endsWith('.zip')) return false
+-    if (!isArm && (name.includes('arm64') || name.includes('aarch64'))) {
+-      return false
+-    }
+-    return true
++    return name.endsWith('.dmg') || name.endsWith('.zip')
+   })
+ 
+   if (macAssets.length === 0) return null
+ 
++  const isArm = targetArch === 'arm64'
++  const archMatch = isArm ? 'arm64' : 'x64'
++
+   const exactZip = macAssets.find((a) => {
+     const name = a.name.toLowerCase()
+     return name.endsWith('.zip') && name.includes(archMatch)
+@@ -95,43 +90,17 @@ export function pickBestAsset(
+   })
+   if (exactDmg) return exactDmg
+ 
+-  const universalZip = macAssets.find((a) => {
+-    const name = a.name.toLowerCase()
+-    return name.endsWith('.zip') && name.includes('universal')
+-  })
+-  if (universalZip) return universalZip
+-
+-  const universalDmg = macAssets.find((a) => {
+-    const name = a.name.toLowerCase()
+-    return name.endsWith('.dmg') && name.includes('universal')
+-  })
+-  if (universalDmg) return universalDmg
+-
+   const genericZip = macAssets.find((a) => {
+     const name = a.name.toLowerCase()
+     return (
+       name.endsWith('.zip') &&
+-      !name.includes(oppositeArch) &&
+-      (name.includes('mac') || name.includes('darwin'))
++      (name.includes('mac') || name.includes('darwin') || name.includes('universal'))
+     )
+   })
+   if (genericZip) return genericZip
+ 
+-  const genericDmg = macAssets.find((a) => {
+-    const name = a.name.toLowerCase()
+-    return (
+-      name.endsWith('.dmg') &&
+-      !name.includes(oppositeArch) &&
+-      (name.includes('mac') || name.includes('darwin'))
+-    )
+-  })
+-  if (genericDmg) return genericDmg
+-
+-  if (isArm) {
+-    const anyZip = macAssets.find((a) => a.name.toLowerCase().endsWith('.zip'))
+-    if (anyZip) return anyZip
+-    return macAssets.find((a) => a.name.toLowerCase().endsWith('.dmg')) || macAssets[0]
+-  }
++  const anyZip = macAssets.find((a) => a.name.toLowerCase().endsWith('.zip'))
++  if (anyZip) return anyZip
+ 
+-  return null
++  return macAssets.find((a) => a.name.toLowerCase().endsWith('.dmg')) || macAssets[0]
+ }

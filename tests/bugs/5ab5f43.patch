@@ -1,0 +1,16 @@
+diff --git a/src/main/vault.ts b/src/main/vault.ts
+index 9de2f3f..d8ef722 100644
+--- a/src/main/vault.ts
++++ b/src/main/vault.ts
+@@ -326,9 +326,8 @@ export class Vault {
+       if (this.entries.get(path)?.kind !== 'note') continue
+       const ownHash = this.ownWrites.get(path)
+       if (ownHash) {
+-        // Bytes, not text: a note another program saved in another encoding must not throw here.
+-        const current = await this.readFile(path)
+-        if (current && hash(current) === ownHash) continue
++        const current = await this.readNote(path)
++        if (current?.hash === ownHash) continue
+         this.ownWrites.delete(path)
+       }
+       changed.push(path)

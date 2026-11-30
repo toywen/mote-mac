@@ -2,10 +2,18 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Change, CommitItem, ContentHash, Seq, ServerMessage } from 'mote-sync-protocol'
+import {
+  asVaultPath,
+  type Change,
+  type CommitItem,
+  type ContentHash,
+  type Seq,
+  type ServerMessage
+} from 'mote-sync-protocol'
+import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { VaultPath } from '../core/ipc.ts'
-import { conflictPath, deletionNeedsConfirm, Sync } from './sync.ts'
+import { conflictPath, deletionNeedsConfirm, Sync, type SyncVault } from './sync.ts'
 import { RemoteError, type Remote, type SocketEvents } from './syncRemote.ts'
 import { loadState, saveState, stateFile, type SyncState } from './syncState.ts'
 import { Vault } from './vault.ts'
@@ -141,12 +149,13 @@ async function device(
 async function until(
   what: string,
   test: () => boolean | Promise<boolean>,
-  ms = 8000
+  ms = 8000,
+  every = 10
 ): Promise<void> {
   const end = Date.now() + ms
   while (!(await test())) {
     if (Date.now() > end) throw new Error(`timed out: ${what}`)
-    await sleep(10)
+    await sleep(every)
   }
 }
 
@@ -359,5 +368,82 @@ describe('merging', () => {
     expect(await text(a, 'p.png')).toBe(await text(b, 'p.png'))
     expect(await text(a, 'keep.md')).toBe('keep\nmore\n')
     expect(await text(b, 'keep.md')).toBe('keep\nmore\n')
+  })
+})
+
+describe('a merge that gives back the local bytes', () => {
+  // A note of a few lines, with either line break, with or without a BOM. So few lines make two
+  // versions often the same text in other bytes, or one side's change a part of the other's.
+  const note = fc
+    .record({
+      lines: fc.array(fc.constantFrom('a', 'b', '中文'), { maxLength: 3 }),
+      newline: fc.boolean(),
+      crlf: fc.boolean(),
+      bom: fc.boolean()
+    })
+    .map(({ lines, newline, crlf, bom }) => {
+      const eol = crlf ? '\r\n' : '\n'
+      return Buffer.from((bom ? '\uFEFF' : '') + lines.join(eol) + (newline ? eol : ''))
+    })
+
+  it('6470412: sync writes a note to the vault only when its bytes change', async () => {
+    const path = asVaultPath('n.md')
+    let run = 0
+    await fc.assert(
+      fc.asyncProperty(note, note, note, async (synced, local, remote) => {
+        // Another device committed `synced`, which this device last synced, and then `remote`.
+        const server = new FakeServer()
+        const other = server.remote('other')
+        for (const [baseSeq, bytes] of [synced, remote].entries()) {
+          await other.putBlob(sha(bytes), bytes)
+          await other.commit({ path, baseSeq: baseSeq as Seq, deleted: false, hash: sha(bytes) })
+        }
+        const stateDir = join(base, `state-${++run}`)
+        await saveState(stateFile(stateDir, 'v'), {
+          serverUrl: 'http://fake',
+          seq: 1 as Seq,
+          files: { [path]: { hash: sha(synced), seq: 1 as Seq } }
+        })
+        // This device's vault holds `local`, and keeps every path written to it.
+        const files = new Map<string, Buffer>([[path, local]])
+        const written: string[] = []
+        const vault: SyncVault = {
+          listFiles: async () =>
+            [...files].map(([at, bytes]) => ({
+              path: at as VaultPath,
+              hash: sha(bytes) as never,
+              size: bytes.length
+            })),
+          readFile: async (at) => files.get(at) ?? null,
+          writeFile: async (at, bytes, baseHash) => {
+            const now = files.get(at)
+            const disk = now ? sha(now) : null
+            if ((disk as string | null) !== baseHash) return { ok: false, disk: disk as never }
+            files.set(at, bytes)
+            written.push(at)
+            return { ok: true }
+          },
+          trash: async () => false,
+          subscribe: () => () => {}
+        }
+        const sync = new Sync({
+          vault,
+          config: { serverUrl: 'http://fake', token: 'a', vaultId: 'v', deviceName: 'a' },
+          stateDir,
+          trash: async () => {},
+          remote: server.remote('a'),
+          debounceMs: 30
+        })
+        await sync.start()
+        await until(
+          'the service has the note',
+          () => server.files.get(path)?.hash === sha(files.get(path)!),
+          2000,
+          1
+        )
+        await sync.stop()
+        expect(written.includes(path)).toBe(!files.get(path)!.equals(local))
+      })
+    )
   })
 })

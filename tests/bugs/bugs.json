@@ -25,10 +25,16 @@
       "bug": "写入非 UTF-8 的笔记后，refresh 读回时抛错"
     },
     {
+      "id": "5ab5f43",
+      "runner": "vitest",
+      "test": "src/main/vault.test.ts",
+      "bug": "mote 存过的笔记被别的程序改成非 UTF-8 后，界面和同步都收不到这次改动"
+    },
+    {
       "id": "175110f",
       "runner": "vitest",
       "test": "src/main/vault.test.ts",
-      "bug": "新建、改名、存附件穿过符号链接文件夹，写到笔记库外面"
+      "bug": "新建、改名、存附件或删除时穿过符号链接文件夹，改到笔记库外面"
     },
     {
       "id": "753ba14-headers",
