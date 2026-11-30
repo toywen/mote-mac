@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import fc from 'fast-check'
@@ -8,6 +18,8 @@ import type { ContentHash, VaultPath } from '../core/ipc.ts'
 import { Vault } from './vault.ts'
 
 const p = (path: string): VaultPath => path as VaultPath
+const sha = (bytes: Buffer): ContentHash =>
+  createHash('sha256').update(bytes).digest('hex') as ContentHash
 
 let base: string
 let outside: string
@@ -86,6 +98,131 @@ describe('a folder of the vault that is a symlink to a folder outside it', () =>
       expect(await readdir(root)).toContain('b.md')
     })
   }
+})
+
+describe('any write aimed through a symlinked folder', () => {
+  // Every folder, file and symlink under `dir`, with each file's bytes.
+  async function tree(dir: string, prefix = ''): Promise<Record<string, string>> {
+    const result: Record<string, string> = {}
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = prefix + entry.name
+      const full = join(dir, entry.name)
+      if (entry.isDirectory())
+        Object.assign(result, { [`${path}/`]: '' }, await tree(full, `${path}/`))
+      else if (entry.isSymbolicLink()) result[path] = `-> ${await readlink(full)}`
+      else result[path] = (await readFile(full)).toString('hex')
+    }
+    return result
+  }
+
+  // Where the symlinked folder is in the vault, and where in the folder outside it points.
+  const layout = fc.record({
+    at: fc.constantFrom('', 'f', 'f/g'),
+    target: fc.constantFrom('', 'x', 'x/y')
+  })
+  const linkName = { '': '链接', x: 'link-x', 'x/y': 'link xy' }
+  // Where a write lands below the symlink: any depth, on a name that may already be there.
+  const aim = fc.record({
+    below: fc.array(fc.constantFrom('x', 'y', '新'), { maxLength: 2 }),
+    leaf: fc.constantFrom('s.md', 'p.png', 'n.md')
+  })
+  const write = fc.record({
+    op: fc.constantFrom(
+      'createNote',
+      'createNoteInVault',
+      'createFolder',
+      'writeNote',
+      'writeFile',
+      'trash',
+      'renameOrMove',
+      'saveAttachment'
+    ),
+    // writeNote, writeFile and trash: pass the hash of the file that is there.
+    overBase: fc.boolean(),
+    // renameOrMove: what moves to the aim.
+    from: fc.constantFrom('a.md', 'f', 'f/b.md', 'f/g/c.png'),
+    updateLinks: fc.boolean(),
+    // saveAttachment: the note's own folder (`./`) or the aim's folder as the attachment folder.
+    sameFolder: fc.boolean()
+  })
+
+  it('175110f: changes no byte outside the vault, at any depth', async () => {
+    const vaultDir = join(base, 'layout', 'vault')
+    const away = join(base, 'layout', 'outside')
+    let shared: Vault | undefined
+    let pristine: Record<string, string> = {}
+    // One vault on disk holds every symlink a layout can name, so a run makes nothing on disk
+    // unless the run before it changed something.
+    async function build(): Promise<void> {
+      shared?.close()
+      await rm(join(base, 'layout'), { recursive: true, force: true })
+      for (const folder of ['', 'x', 'x/y']) {
+        await mkdir(join(away, folder), { recursive: true })
+        await writeFile(join(away, folder, 's.md'), `secret in ${folder}`)
+        await writeFile(join(away, folder, 'p.png'), 'png')
+      }
+      await mkdir(join(vaultDir, 'f', 'g'), { recursive: true })
+      await writeFile(join(vaultDir, 'a.md'), 'see [[b]]')
+      await writeFile(join(vaultDir, 'f', 'b.md'), 'b')
+      await writeFile(join(vaultDir, 'f', 'g', 'c.png'), 'png')
+      await mkdir(join(vaultDir, '.obsidian'))
+      for (const at of ['', 'f', 'f/g'])
+        for (const [target, name] of Object.entries(linkName))
+          await symlink(join(away, target), join(vaultDir, at, name))
+      pristine = await tree(away)
+      shared = await Vault.open(vaultDir, () => {})
+    }
+    await build()
+    let changed = false
+    try {
+      await fc.assert(
+        fc.asyncProperty(layout, aim, write, async (layout, aim, write) => {
+          if (changed) await build()
+          const link = [layout.at, linkName[layout.target]].filter(Boolean).join('/')
+          const through = [link, ...aim.below].join('/')
+          const target = p(`${through}/${aim.leaf}`)
+          const there = pristine[[layout.target, ...aim.below, aim.leaf].filter(Boolean).join('/')]
+          const baseHash = write.overBase && there ? sha(Buffer.from(there, 'hex')) : null
+          // The attachment folder comes from the vault's config, which a vault reads as it opens.
+          let opened = shared!
+          if (write.op === 'saveAttachment') {
+            await writeFile(
+              join(vaultDir, '.obsidian', 'app.json'),
+              JSON.stringify({ attachmentFolderPath: write.sameFolder ? './' : through })
+            )
+            opened = await Vault.open(vaultDir, () => {})
+          }
+          const calls: Record<typeof write.op, () => Promise<unknown>> = {
+            createNote: () => opened.createNote(target),
+            createNoteInVault: () => opened.createNoteInVault(p(through), 'new'),
+            createFolder: () => opened.createFolder(p(through), 'new'),
+            writeNote: () => opened.writeNote(target, 'x', baseHash),
+            writeFile: () => opened.writeFile(target, Buffer.from('x'), baseHash),
+            trash: () =>
+              opened.trash(target, (full) => rm(full, { recursive: true }), baseHash ?? undefined),
+            renameOrMove: () => opened.renameOrMove(p(write.from), target, write.updateLinks),
+            saveAttachment: () =>
+              opened.saveAttachment(
+                write.sameFolder ? target : p('a.md'),
+                'new.png',
+                Buffer.from('x')
+              )
+          }
+          const wentThrough = await calls[write.op]().then(
+            () => true,
+            () => false
+          )
+          if (opened !== shared) opened.close()
+          const after = await tree(away)
+          // A write that went through may have changed the vault too, so the next run builds anew.
+          changed = wentThrough || JSON.stringify(after) !== JSON.stringify(pristine)
+          expect(after).toEqual(pristine)
+        })
+      )
+    } finally {
+      shared?.close()
+    }
+  }, 60_000)
 })
 
 describe('folders that do not exist yet', () => {
@@ -231,9 +368,6 @@ describe('a note whose bytes are not UTF-8', () => {
       .string({ unit: fc.constantFrom(...'cafénaïveÀÿ '), minLength: 1 })
       .map((text) => Buffer.from(text, 'latin1'))
   )
-
-  const sha = (bytes: Buffer): ContentHash =>
-    createHash('sha256').update(bytes).digest('hex') as ContentHash
 
   it('d7405e3: whatever bytes mote writes to a note, a subscriber hears the write', async () => {
     const { heard } = await listen()
