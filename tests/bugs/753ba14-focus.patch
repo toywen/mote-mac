@@ -1,0 +1,16 @@
+diff --git a/src/renderer/src/NoteEditor.tsx b/src/renderer/src/NoteEditor.tsx
+index a1c8974..48299f8 100644
+--- a/src/renderer/src/NoteEditor.tsx
++++ b/src/renderer/src/NoteEditor.tsx
+@@ -171,10 +171,7 @@ export function NoteEditor({
+         EditorView.editable.of(mode === 'live'),
+         EditorState.readOnly.of(locked || mode === 'reading'),
+         editorLocked.of(locked),
+-        EditorView.contentAttributes.of({ 'data-note-path': path }),
+-        // Reading mode cannot be typed in, but it takes focus, so a jump from search or the
+-        // backlinks pane shows its selection and the text can be selected and copied by key.
+-        mode === 'reading' ? EditorView.contentAttributes.of({ tabindex: '0' }) : []
++        EditorView.contentAttributes.of({ 'data-note-path': path })
+       ])
+     })
+     // Back in live preview, typing goes on where it stopped, unless another control has focus.

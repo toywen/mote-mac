@@ -1,6 +1,6 @@
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import fc from 'fast-check'
-import { appendFile, cp, readFile } from 'node:fs/promises'
+import { appendFile, cp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, openVault } from './app'
 
@@ -234,6 +234,111 @@ test('559fd5d: reading mode draws no caret wherever a click or a key puts the cu
         }
       ),
       runs(10)
+    )
+  } finally {
+    await app.close()
+  }
+})
+
+test('753ba14-focus: in reading mode a jump from search or backlinks focuses the note on its selected hit', async () => {
+  const { app, window, vault } = await start()
+  try {
+    const editor = await openNote(window, '目标')
+    await window.keyboard.press('Meta+E')
+    await expect(editor).toHaveAttribute('contenteditable', 'false')
+    const word = fc.string({
+      unit: fc.constantFrom(...'壬癸子丑寅卯辰巳'),
+      minLength: 1,
+      maxLength: 8
+    })
+    const link = fc.option(word, { nil: undefined }).map((label) => ({ label }))
+    const block = fc.record({
+      prefix: fc.constantFrom('', '## ', '> ', '- ', '1. '),
+      word,
+      link,
+      rest: fc.array(fc.oneof(word, link), { maxLength: 2 })
+    })
+    const source = fc.array(block, { minLength: 1, maxLength: 4 })
+    // Which hit to jump to: from search, a part of one of the note's words; or a backlink.
+    const jump = fc.oneof(
+      fc.record({ query: fc.tuple(fc.nat(), fc.nat(), fc.integer({ min: 1, max: 3 })) }),
+      fc.record({ backlink: fc.nat() })
+    )
+    let notes = 0
+    await fc.assert(
+      fc.asyncProperty(source, jump, async (blocks, jump) => {
+        const name = `来源${++notes}`
+        const words: string[] = []
+        const links: { from: number; text: string }[] = []
+        let text = ''
+        for (const { prefix, word, link, rest } of blocks) {
+          text += prefix
+          for (const part of [word, link, ...rest]) {
+            if (typeof part === 'string') {
+              words.push(part)
+              text += `${part} `
+            } else {
+              links.push({ from: text.length, text: part.label ?? '目标' })
+              text += `[[目标${part.label ? `|${part.label}` : ''}]] `
+            }
+          }
+          text += '\n\n'
+        }
+        await writeFile(join(vault, `${name}.md`), text)
+        let hit: Locator
+        let expected: (from: number) => string
+        if ('query' in jump) {
+          const [which, at, length] = jump.query
+          const chosen = words[which % words.length]
+          const query = chosen.slice(at % chosen.length, (at % chosen.length) + length)
+          const search = window.getByRole('searchbox', { name: '搜索' })
+          if (!(await search.isVisible())) await window.keyboard.press('Meta+Shift+F')
+          await search.fill(query)
+          hit = window
+            .getByRole('list', { name: '搜索结果' })
+            .locator(`button.hit[data-path="${name}.md"]`)
+          await expect(hit).toHaveCount(text.split(query).length - 1)
+          expected = () => query
+        } else {
+          const files = window.getByRole('button', { name: '文件', exact: true })
+          if (await files.isVisible()) await files.click()
+          await openNote(window, '目标')
+          const badge = window.locator('.title-relation-badge')
+          if ((await badge.getAttribute('aria-expanded')) !== 'true') await badge.click()
+          hit = window
+            .getByRole('list', { name: '反向链接列表' })
+            .locator(`button.hit[data-path="${name}.md"]`)
+          await expect(hit).toHaveCount(links.length)
+          expected = (from) => links.find((link) => link.from === from)!.text
+        }
+        const pick = hit.nth(
+          ('query' in jump ? jump.query[0] : jump.backlink) % (await hit.count())
+        )
+        const from = Number(await pick.getAttribute('data-from'))
+        await pick.click()
+        await expect(editor).toHaveAttribute('data-note-path', `${name}.md`)
+        await window.evaluate(frames)
+        const seen = await editor.evaluate((content) => {
+          const selection = getSelection()!
+          const pieces = [...document.querySelectorAll('.cm-selectionBackground')].map((piece) =>
+            piece.getBoundingClientRect()
+          )
+          // Every character of the selected text lies under the drawn selection.
+          const chars = selection.rangeCount ? [...selection.getRangeAt(0).getClientRects()] : []
+          const covered = chars.every((char) => {
+            const x = char.left + char.width / 2
+            const y = char.top + char.height / 2
+            return pieces.some((p) => p.left <= x && x <= p.right && p.top <= y && y <= p.bottom)
+          })
+          return {
+            focused: document.activeElement === content,
+            text: selection.toString(),
+            covered
+          }
+        })
+        expect(seen).toEqual({ focused: true, text: expected(from), covered: true })
+      }),
+      runs(8)
     )
   } finally {
     await app.close()
