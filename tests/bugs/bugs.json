@@ -169,6 +169,12 @@
       "bug": "嵌入笔记的内层视图带着整页的留白"
     },
     {
+      "id": "614bafc",
+      "runner": "playwright",
+      "test": "tests/e2e/preview.spec.ts",
+      "bug": "笔记里有图表时，点图表下面的行，光标落到后面的行"
+    },
+    {
       "id": "92029be-measure",
       "runner": "playwright",
       "test": "tests/e2e/preview.spec.ts",
