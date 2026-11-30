@@ -1,0 +1,48 @@
+diff --git a/src/renderer/src/VaultSwitcherPopover.tsx b/src/renderer/src/VaultSwitcherPopover.tsx
+index 3158bd2..a698648 100644
+--- a/src/renderer/src/VaultSwitcherPopover.tsx
++++ b/src/renderer/src/VaultSwitcherPopover.tsx
+@@ -47,12 +47,7 @@ export function VaultSwitcherPopover({
+         className="vault-popover"
+         role="menu"
+         aria-label="笔记库菜单"
+-        style={{
+-          position: 'fixed',
+-          top: pos.top,
+-          left: pos.left,
+-          maxHeight: `calc(100vh - ${pos.top + 8}px)`
+-        }}
++        style={{ position: 'fixed', top: pos.top, left: pos.left }}
+       >
+         <div className="popover-section-title">
+           <span>笔记库</span>
+diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
+index 47785ae..414ba86 100644
+--- a/src/renderer/src/assets/main.css
++++ b/src/renderer/src/assets/main.css
+@@ -2420,9 +2420,6 @@ svg.lucide {
+ .vault-popover {
+   z-index: 1001;
+   box-sizing: border-box;
+-  display: flex;
+-  flex-direction: column;
+-  overflow-y: auto;
+   /* 292px inside the 6px padding and the 1px border. */
+   width: 306px;
+   max-width: calc(100vw - 16px);
+@@ -2450,15 +2447,7 @@ svg.lucide {
+   font-weight: 400;
+ }
+ 
+-/* In a short window the recent list gives up its height first, down to one row, so the actions
+-   under it stay in the window. Shorter still, the whole menu scrolls. */
+-.vault-popover > * {
+-  flex-shrink: 0;
+-}
+-
+ .vault-popover-list {
+-  flex-shrink: 1;
+-  min-height: 40px;
+   max-height: 240px;
+   overflow-y: auto;
+ }

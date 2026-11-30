@@ -131,7 +131,7 @@ test('quick vault switcher opens another vault in a new window with Cmd+Enter', 
   }
 })
 
-test('in a window of any height, with any number of recent vaults, every vault menu item can be clicked', async () => {
+test('71780ce: in a window of any height, with any number of recent vaults, every vault menu item can be clicked', async () => {
   const info = test.info()
   const settings = info.outputPath('settings')
   const start = info.outputPath('start')

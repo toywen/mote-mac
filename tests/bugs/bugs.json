@@ -215,6 +215,18 @@
       "runner": "playwright",
       "test": "tests/e2e/preview.spec.ts",
       "bug": "笔记里有图表时，点图表下面的行，光标落到后面的行"
+    },
+    {
+      "id": "beb370a",
+      "runner": "playwright",
+      "test": "tests/e2e/sidebarResize.spec.ts",
+      "bug": "侧栏拉到最窄 180px 时，笔记库名宽度为 0，只剩印章"
+    },
+    {
+      "id": "71780ce",
+      "runner": "playwright",
+      "test": "tests/e2e/vaultSwitch.spec.ts",
+      "bug": "窗口矮时，笔记库菜单超出窗口底边，「打开本地文件夹」和「返回启动页」点不到"
     }
   ],
   "excluded": [
@@ -241,6 +253,10 @@
     {
       "fix": "92029be",
       "reason": "只排除它修的第二个 bug（换深浅色后，缓存里的图不重新测量）。38a6e0c 之后深浅两套配色画出的图一样大：54 张图逐张实测，换配色后高度全部不变，所以漏掉这次测量用户看不到差别，放回 bug 后测试 0/3 失败。preview.spec.ts 里换配色后点哪行光标就在哪行的性质测试保留，两套配色的尺寸以后分开时它会起作用。第一个 bug 是 92029be-layout"
+    },
+    {
+      "fix": "3f0401b",
+      "reason": "修的是 71780ce 在同一个 PR 里让菜单窄了 14px 的副作用，从没发布过。宽度是一个定值，没有可生成的输入"
     }
   ]
 }
