@@ -344,3 +344,101 @@ test('753ba14-focus: in reading mode a jump from search or backlinks focuses the
     await app.close()
   }
 })
+
+test('92029be-layout: an embedded note lines up with its embed, at any nesting', async () => {
+  const { app, window, vault } = await start()
+  try {
+    const editor = await openNote(window, '块')
+    await editor.click()
+    const word = fc.string({
+      unit: fc.constantFrom(...'嵌入正文段落abc'),
+      minLength: 1,
+      maxLength: 10
+    })
+    const text = fc.array(word, { minLength: 1, maxLength: 6 }).map((words) => words.join(' '))
+    const block = fc.oneof(
+      text,
+      text.map((text) => `## ${text}`),
+      text.map((text) => `> ${text}`),
+      text.map((text) => `- ${text}`),
+      text.map((text) => `1. ${text}`)
+    )
+    const blocks = fc.array(block, { maxLength: 3 })
+    // The host's blocks, then one note's blocks per level of nesting, outermost first.
+    const levels = fc.array(fc.tuple(blocks, blocks), { minLength: 1, maxLength: 3 })
+    let notes = 0
+    await fc.assert(
+      fc.asyncProperty(blocks, levels, fc.boolean(), async (host, levels, reading) => {
+        const names = levels.map(() => `嵌${++notes}`)
+        // Each note ends with a word of its own, so the test knows when its embed has drawn.
+        for (const [level, [before, after]] of levels.entries()) {
+          const inner = names[level + 1] ? [`![[${names[level + 1]}]]`] : []
+          const body = [...before, ...inner, ...after, `尾${names[level]}`].join('\n\n')
+          await writeFile(join(vault, `${names[level]}.md`), body)
+        }
+        await window.keyboard.press('Meta+A')
+        await window.keyboard.insertText([...host, `![[${names[0]}]]`, '下文'].join('\n\n'))
+        if (reading) {
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'false')
+        }
+        const embeds = editor.locator('.mote-embed')
+        await expect(embeds).toHaveCount(names.length)
+        for (const name of names) await expect(editor).toContainText(`尾${name}`)
+        await window.evaluate(frames)
+        // For each embed: its text area inside its border and padding, where its title starts,
+        // and where the nested note's lines and blocks sit.
+        const seen = await embeds.evaluateAll((embeds) =>
+          embeds.map((embed) => {
+            const box = embed.getBoundingClientRect()
+            const style = getComputedStyle(embed)
+            const side = (name: string): number => parseFloat(style.getPropertyValue(name))
+            const area = {
+              left: box.left + side('border-left-width') + side('padding-left'),
+              right: box.right - side('border-right-width') - side('padding-right'),
+              bottom: box.bottom - side('border-bottom-width') - side('padding-bottom')
+            }
+            const title = embed.querySelector(':scope > .mote-embed-title')!.getBoundingClientRect()
+            const nested = embed.querySelector(':scope > .mote-embed-content')!
+            const content = nested.querySelector('.cm-content')!
+            // Each line or block of the nested note, by its margin box.
+            const children = [...content.children].map((child) => {
+              const rect = child.getBoundingClientRect()
+              const margin = getComputedStyle(child)
+              return {
+                top: rect.top - parseFloat(margin.marginTop),
+                bottom: rect.bottom + parseFloat(margin.marginBottom)
+              }
+            })
+            const lines = [...content.querySelectorAll(':scope > .cm-line')].map((line) =>
+              line.getBoundingClientRect().toJSON()
+            )
+            return {
+              area,
+              title: title.left,
+              lines: lines.map((line) => ({ left: line.left, right: line.right })),
+              top: children[0].top - nested.getBoundingClientRect().top,
+              bottom: area.bottom - children[children.length - 1].bottom
+            }
+          })
+        )
+        if (reading) {
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'true')
+        }
+        for (const { area, title, lines, top, bottom } of seen) {
+          expect(title).toBeCloseTo(area.left, 0)
+          for (const line of lines) {
+            expect(line.left).toBeCloseTo(area.left, 0)
+            expect(line.right).toBeCloseTo(area.right, 0)
+          }
+          expect(top).toBeCloseTo(0, 0)
+          expect(bottom).toBeCloseTo(0, 0)
+        }
+      }),
+      runs(10)
+    )
+  } finally {
+    await app.close()
+  }
+})

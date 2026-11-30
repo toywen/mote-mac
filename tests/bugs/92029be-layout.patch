@@ -1,0 +1,25 @@
+diff --git a/src/renderer/src/editor/embeds.css b/src/renderer/src/editor/embeds.css
+index 9e8b483..3d9c5c4 100644
+--- a/src/renderer/src/editor/embeds.css
++++ b/src/renderer/src/editor/embeds.css
+@@ -22,18 +22,10 @@
+   text-decoration: underline;
+ }
+ 
+-/* The nested view sits inside the main editor, so it undoes the main editor's page layout. */
+-.editor-content .mote-embed-content .cm-editor {
+-  height: auto;
++.mote-embed-content .cm-editor {
+   background: transparent;
+ }
+ 
+-.editor-content .mote-embed-content .cm-scroller {
+-  padding: 0;
+-}
+-
+-.editor-content .mote-embed-content .cm-content {
+-  max-width: none;
+-  margin: 0;
++.mote-embed-content .cm-content {
+   padding: 0;
+ }
