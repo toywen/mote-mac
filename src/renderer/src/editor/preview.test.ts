@@ -294,4 +294,59 @@ describe('live preview', () => {
       )
     )
   })
+
+  it('7ebe35b: an element that shows its source when a composition starts keeps showing it until the composition ends', async () => {
+    const view = await editor()
+    // Plain words and inline elements with marks, one space apart on one line.
+    const templates = ['[[_]]', '[_](x)', '**_**', '*_*', '==_==', '`_`', '~~_~~', '$_$']
+    const part = fc.oneof(
+      word.map((source) => ({ source, element: false })),
+      fc
+        .tuple(fc.constantFrom(...templates), word)
+        .map(([template, text]) => ({ source: template.replace('_', text), element: true }))
+    )
+    // What the input method shows at each step, such as n, ni, 你.
+    const steps = fc.array(fc.string({ unit: key, minLength: 1, maxLength: 3 }), {
+      minLength: 1,
+      maxLength: 4
+    })
+    fc.assert(
+      fc.property(
+        fc.array(part, { minLength: 1, maxLength: 4 }),
+        fc.boolean(),
+        fc.nat(),
+        steps,
+        (parts, besideElement, n, steps) => {
+          const doc = parts.map((part) => part.source).join(' ')
+          const spans: { from: number; to: number }[] = []
+          let pos = 0
+          for (const { source, element } of parts) {
+            if (element) spans.push({ from: pos, to: pos + source.length })
+            pos += source.length + 1
+          }
+          // The composition starts next to an element, or anywhere but inside one's marks.
+          const edges = spans.flatMap(({ from, to }) => [from, to])
+          const outside = Array.from({ length: doc.length + 1 }, (_, p) => p).filter(
+            (p) => !spans.some(({ from, to }) => from < p && p < to)
+          )
+          const starts = besideElement && edges.length ? edges : outside
+          const from = starts[n % starts.length]
+          open(view, doc, from)
+          const line = (): string => seen(lineElements(view).get(1)!)
+          const elements = parts.filter((part) => part.element).map((part) => part.source)
+          const shown = elements.filter((source) => line().includes(source))
+          let composed = ''
+          for (const text of steps) {
+            view.dispatch({
+              changes: { from, to: from + composed.length, insert: text },
+              selection: { anchor: from + text.length },
+              userEvent: 'input.type.compose'
+            })
+            composed = text
+            for (const source of shown) expect(line()).toContain(source)
+          }
+        }
+      )
+    )
+  })
 })
