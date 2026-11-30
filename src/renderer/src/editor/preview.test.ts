@@ -170,7 +170,7 @@ function drawn(view: EditorView, lines: Line[], skip?: string): [number, string]
 }
 
 describe('live preview', () => {
-  it('list markers, checkboxes and tables render after any blocks in any order, wherever the selection is', async () => {
+  it('4c439a5: list markers, checkboxes and tables render after any blocks in any order, wherever the selection is', async () => {
     const view = await editor()
     fc.assert(
       fc.property(
