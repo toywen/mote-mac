@@ -81,7 +81,7 @@ afterEach(() => {
 })
 
 describe('[[ link completion', () => {
-  it('8790135: Enter 0 to 200 ms after typing [[ and a query inserts the first suggestion', async () => {
+  it('8790135, e0fefbb: Enter 0 to 200 ms after typing [[ and a query inserts the first suggestion', async () => {
     vi.useFakeTimers()
     await fc.assert(
       fc.asyncProperty(
