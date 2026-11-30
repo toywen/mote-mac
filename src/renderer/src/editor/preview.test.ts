@@ -207,4 +207,20 @@ describe('live preview', () => {
       })
     )
   })
+
+  it('38a6e0c: a table renders after any block, a diagram, a formula or another table included', async () => {
+    const view = await editor()
+    const { table, mermaid, math, code, paragraph } = blocks
+    fc.assert(
+      fc.property(
+        fc.array(fc.oneof(table, mermaid, math, code, paragraph), { minLength: 1, maxLength: 5 }),
+        offset,
+        offset,
+        (parts, anchor, head) => {
+          open(view, note(parts).doc, anchor, head)
+          expect(tables(view)).toEqual(tablesIn(parts))
+        }
+      )
+    )
+  })
 })
