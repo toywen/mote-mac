@@ -1,0 +1,13 @@
+diff --git a/src/renderer/src/editor/livePreview.ts b/src/renderer/src/editor/livePreview.ts
+index ba63721..e310e5e 100644
+--- a/src/renderer/src/editor/livePreview.ts
++++ b/src/renderer/src/editor/livePreview.ts
+@@ -111,7 +111,7 @@ const preview = StateField.define<Preview>({
+       syntaxTree(state) !== syntaxTree(startState) ||
+       state.facet(linkContext) !== startState.facet(linkContext)
+     const items = stale ? collect(state) : value.items
+-    const shown = reveal(state, items, composing(value, tr))
++    const shown = reveal(state, items)
+     if (!stale && sameList(shown, value.shown)) return value
+     return { items, shown, decorations: draw(items, shown) }
+   },

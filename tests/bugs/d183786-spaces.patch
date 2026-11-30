@@ -1,0 +1,15 @@
+diff --git a/src/renderer/src/editor/lists.ts b/src/renderer/src/editor/lists.ts
+index 4f050ad..cf7692d 100644
+--- a/src/renderer/src/editor/lists.ts
++++ b/src/renderer/src/editor/lists.ts
+@@ -60,9 +60,7 @@ const listMark: Renderer = (node, cx) => {
+   const { doc } = cx.state
+   const line = lineAt(cx, node.from)
+   const depth = clampListDepth(listDepth(node.node.parent))
+-  const before = doc.sliceString(line.from, node.from)
+-  const quoted = /^(?:[ \t]*>[ \t]?)*/.exec(before)![0].length
+-  const from = /^[ \t]*$/.test(before.slice(quoted)) ? line.from + quoted : node.from
++  const from = /^[ \t]*$/.test(doc.sliceString(line.from, node.from)) ? line.from : node.from
+   const to = /[ \t]/.test(doc.sliceString(node.to, node.to + 1)) ? node.to + 1 : node.to
+   const ordered = node.node.parent?.parent?.name === 'OrderedList'
+   const marker = ordered

@@ -54,7 +54,8 @@ function depthLine(depth: number): Decoration {
 
 // A list item's marker with the indentation before it and the space after it. Hidden, the
 // marker becomes a bullet or the item's number, indented by depth instead of by spaces. In a
-// quote, the indentation starts after the `>` marks, which the quote hides itself.
+// quote, the indentation starts after the `>` marks, which the quote hides itself. The marker
+// never shows its source, so typing in the item keeps its bullet.
 const listMark: Renderer = (node, cx) => {
   const { doc } = cx.state
   const line = lineAt(cx, node.from)
@@ -71,7 +72,8 @@ const listMark: Renderer = (node, cx) => {
     : bullet
   return [
     {
-      reveal: { from: -1, to: -1 },
+      reveal: { from, to },
+      neverReveal: true,
       always: [depthLine(depth).range(line.from), prefix.range(from, to)],
       concealed: [marker.range(from, to)]
     }

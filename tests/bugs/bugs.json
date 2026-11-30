@@ -103,6 +103,12 @@
       "bug": "输入法在链接后选字时，链接藏起 [[ 却留着 ]]"
     },
     {
+      "id": "4c439a5",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/preview.test.ts",
+      "bug": "表格、图表或公式块后面的列表项和待办显示成源码"
+    },
+    {
       "id": "ef4ac34",
       "runner": "vitest",
       "test": "src/renderer/src/editor/embeds.test.ts",
