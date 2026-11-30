@@ -1,9 +1,30 @@
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import fc from 'fast-check'
 import { cp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, openVault } from './app'
 
 const fixture = 'tests/fixtures/vaults/preview'
+
+// A property in the real window tries a few inputs. Shrinking stops in time for the test's 30 s
+// limit, and a run too slow to try them all fails instead of passing on fewer.
+const runs = (
+  numRuns: number
+): { numRuns: number; interruptAfterTimeLimit: number; markInterruptAsFailure: boolean } => ({
+  numRuns,
+  interruptAfterTimeLimit: 20_000,
+  markInterruptAsFailure: true
+})
+
+// Resolves after CodeMirror has measured and drawn its cursor and selection layers.
+const frames = (): Promise<void> =>
+  new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+
+const words = fc.string({
+  unit: fc.constantFrom(...'标题正文生活笔记abcXYZ'),
+  minLength: 1,
+  maxLength: 8
+})
 
 const lineOf = (editor: Locator, text: string): Locator =>
   editor.locator('.cm-line').filter({ hasText: text })
@@ -55,23 +76,59 @@ test('cursor height scales with heading font size', async () => {
   }
 })
 
-test('cursor on an empty line after a heading does not overlap the heading', async () => {
+test('03b19e5: the empty line with the cursor under a heading is one body line tall', async () => {
   const { app, window } = await start('行内')
   try {
     const editor = await openNote(window, '行内')
     await editor.click()
-    await window.keyboard.press('Meta+A')
-    await window.keyboard.type('### 生活')
-    await window.keyboard.press('Enter')
-    await expect(editor.locator('.cm-line')).toHaveCount(2)
-    const gap = (): Promise<number> =>
-      window.evaluate(() => {
-        const cursor = document.querySelector('.cm-cursor')
-        const heading = document.querySelector('.cm-line.mote-h3')
-        if (!cursor || !heading) return -1
-        return cursor.getBoundingClientRect().top - heading.getBoundingClientRect().bottom
+    const heading = fc.oneof(
+      fc
+        .tuple(fc.integer({ min: 1, max: 6 }), words)
+        .map(([level, text]) => `${'#'.repeat(level)} ${text}`),
+      fc
+        .tuple(words, fc.constantFrom('=', '-'), fc.integer({ min: 2, max: 6 }))
+        .map(([text, mark, length]) => `${text}\n${mark.repeat(length)}`)
+    )
+    const note = fc
+      .record({
+        before: fc.option(words, { nil: '' }),
+        heading,
+        empty: fc.integer({ min: 1, max: 4 }),
+        after: fc.option(words, { nil: '' })
       })
-    await expect.poll(gap).toBeGreaterThanOrEqual(0)
+      .chain((note) => fc.record({ note: fc.constant(note), at: fc.nat(note.empty - 1) }))
+    await fc.assert(
+      fc.asyncProperty(note, async ({ note: { before, heading, empty, after }, at }) => {
+        // The cursor ends where the second insert ends: at the start of empty line `at`.
+        await window.keyboard.press('Meta+A')
+        await window.keyboard.insertText(`${'\n'.repeat(empty - at)}${after}`)
+        await window.keyboard.press('Meta+ArrowUp')
+        await window.keyboard.insertText(
+          `${before && `${before}\n\n`}${heading}\n${'\n'.repeat(at)}`
+        )
+        await window.evaluate(frames)
+        const seen = await window.evaluate(() => {
+          const box = (selector: string): DOMRect | undefined =>
+            document.querySelector(selector)?.getBoundingClientRect()
+          const content = document.querySelector('.cm-content')!
+          return {
+            body: Number.parseFloat(getComputedStyle(content).lineHeight),
+            line: box('.cm-line.cm-activeLine'),
+            caret: box('.cm-cursor-primary'),
+            heading: [...document.querySelectorAll('.cm-line.mote-h')]
+              .at(-1)
+              ?.getBoundingClientRect()
+          }
+        })
+        const { body, line, caret } = seen
+        if (!line || !caret || !seen.heading) throw new Error(`missing ${JSON.stringify(seen)}`)
+        expect(line.height).toBeCloseTo(body, 0)
+        expect(caret.top).toBeGreaterThanOrEqual(seen.heading.bottom)
+        expect(caret.top).toBeGreaterThanOrEqual(line.top - 0.5)
+        expect(caret.bottom).toBeLessThanOrEqual(line.bottom + 0.5)
+      }),
+      runs(25)
+    )
   } finally {
     await app.close()
   }
