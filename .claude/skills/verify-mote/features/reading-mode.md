@@ -42,5 +42,5 @@ Steps:
 - The embed's nested editor has its own `.cm-content` and `.cm-line` elements inside the main editor, and each is a textbox named after its note. `.mote-embed .cm-content` matches one per embed, so `wait` on it fails Playwright's strict mode. Scope a selector to one embed, or read the main editor's lines with `.cm-content[aria-label=编辑器] > .cm-line`.
 - In zsh scripts, do not name a variable `LINES` or `COLUMNS`. They are integer parameters, and assigning a string ends the script.
 - In live preview, Up and Down skip a diagram or an embed, as CodeMirror does for every block widget. To see the source, click it, or press Home then Left on the line below.
-- A press inside an embed only follows links. The note keeps the focus, and text inside the embed cannot be selected.
+- A press inside an embed, on its text or on a table, list marker or callout, only follows links. The note keeps the focus, and text inside the embed cannot be selected. A video inside an embed keeps its controls.
 - The diagram cache holds drawings by code text and color scheme, so a second note with the same diagram draws at once.
