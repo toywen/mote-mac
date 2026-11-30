@@ -79,6 +79,8 @@ export type Scenario = {
   actions: Action[]
   // How many writeNote calls main may fail with an error, as a disk error would.
   writeErrors?: number
+  // The fixed bug in tests/bugs/bugs.json that this scenario proves. It starts the test's title.
+  bug?: string
 }
 
 type Flight = { label: string; doc: Doc | null; tabs: VaultPath[]; selectionId: number }
@@ -753,6 +755,7 @@ const close: Action = { label: 'you close the window', run: (w) => w.requestClos
 export const scenarios: Scenario[] = [
   {
     name: 'rename the open note while you type',
+    bug: 'e29070e-saving',
     notes: { 'A.md': 'a' },
     open: 'A.md',
     actions: [type('1'), rename('A.md', 'B.md'), type('2')]
@@ -783,12 +786,14 @@ export const scenarios: Scenario[] = [
   },
   {
     name: 'open a note again after a link put the cursor in it',
+    bug: '6508f41',
     notes: { 'A.md': 'a', 'C.md': 'c' },
     open: 'C.md',
     actions: [open('A.md', { from: 0, to: 1 }), open('C.md'), open('A.md')]
   },
   {
-    name: 'a write fails with a disk error',
+    name: 'you type twice, and a write may fail with a disk error',
+    bug: 'e29070e-dropped',
     notes: { 'A.md': 'a' },
     open: 'A.md',
     actions: [type('1'), type('2')],
@@ -817,7 +822,8 @@ export function verify(names: string[]): void {
   })
   describe.skipIf(env.SURVEY)('open note save state machine, every order of events', () => {
     for (const scenario of chosen) {
-      it(scenario.name, { timeout: 60_000 }, async () => {
+      const title = scenario.bug ? `${scenario.bug}: ${scenario.name}` : scenario.name
+      it(title, { timeout: 60_000 }, async () => {
         const result = await check(scenario)
         const story = result.trace.map((line, i) => `${i + 1}. ${line}`).join('\n')
         expect(result.violation ? `${result.violation}\n${story}` : null).toBeNull()

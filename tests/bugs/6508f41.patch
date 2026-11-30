@@ -1,0 +1,21 @@
+diff --git a/src/renderer/src/workspace.ts b/src/renderer/src/workspace.ts
+index b0ff4f8..006c7d1 100644
+--- a/src/renderer/src/workspace.ts
++++ b/src/renderer/src/workspace.ts
+@@ -561,8 +561,6 @@ export class Workspace {
+     const current = this.state.doc
+     // Reloading the open note keeps its session, so the editor stays.
+     const session = isNote(current) && current.path === path ? current.session : ++this.sessions
+-    // A selection made for an earlier visit to this note must not apply when it opens again.
+-    const selection = path === current?.path ? this.state.selection : null
+     const currentTabs = tabs ?? this.state.tabs
+     const nextTabs = currentTabs.includes(path) ? currentTabs : [...currentTabs, path]
+     this.set({
+@@ -570,7 +568,6 @@ export class Workspace {
+       doc: disk
+         ? { kind: 'clean', session, path, text, source: { text }, baseHash: disk.hash }
+         : { kind: 'missing', session, path, text, source: { text } },
+-      selection,
+       error: ''
+     })
+   }

@@ -49,10 +49,22 @@
       "bug": "再次打开笔记时沿用上次跳转的选区"
     },
     {
-      "id": "e29070e",
+      "id": "e29070e-saving",
       "runner": "vitest",
       "test": "src/renderer/src/workspace.check.rename.test.ts",
-      "bug": "改名期间打字：笔记卡在保存中，或打的字没写到盘上"
+      "bug": "打字后改名，自动保存写到旧路径，笔记一直停在保存中，之后打的字不再保存，窗口关不掉"
+    },
+    {
+      "id": "e29070e-dropped",
+      "runner": "vitest",
+      "test": "src/renderer/src/workspace.check.other.test.ts",
+      "bug": "保存成功后回读还没回来时再打字，这次自动保存被吞掉，新打的字一直不保存"
+    },
+    {
+      "id": "e29070e-editor",
+      "runner": "vitest",
+      "test": "src/renderer/src/App.rename.test.ts",
+      "bug": "改名后编辑器重建，显示旧文字，打的字从编辑器里消失"
     },
     {
       "id": "50640a4",
