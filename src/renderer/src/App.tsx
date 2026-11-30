@@ -43,6 +43,22 @@ import { WelcomeView } from './WelcomeView'
 import { executeFormatting, type FormatAction } from './editor/formatting'
 import { workspace } from './workspace'
 
+const DEFAULT_SIDEBAR_WIDTH = 248
+const MIN_SIDEBAR_WIDTH = 180
+const MAX_SIDEBAR_WIDTH = 460
+const SIDEBAR_WIDTH_KEY = 'mote.sidebar-width'
+
+function clampSidebarWidth(width: number): number {
+  const maxAllowed =
+    typeof window !== 'undefined'
+      ? Math.max(
+          MIN_SIDEBAR_WIDTH,
+          Math.min(MAX_SIDEBAR_WIDTH, Math.floor(window.innerWidth * 0.45))
+        )
+      : MAX_SIDEBAR_WIDTH
+  return Math.round(Math.min(maxAllowed, Math.max(MIN_SIDEBAR_WIDTH, width)))
+}
+
 function App(): React.JSX.Element {
   const { vault, tabs, doc, busy, error, backlinks, selection, mode, revision } =
     useSyncExternalStore(workspace.subscribe, workspace.snapshot)
@@ -105,8 +121,75 @@ function App(): React.JSX.Element {
   const [sortOrder, setSortOrder] = useState<SortOrder>(() => {
     return (localStorage.getItem('mote.sort-order') as SortOrder) || 'name-asc'
   })
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    const saved = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
+    return Number.isFinite(saved) && saved >= MIN_SIDEBAR_WIDTH
+      ? clampSidebarWidth(saved)
+      : DEFAULT_SIDEBAR_WIDTH
+  })
+  const [resizingSidebar, setResizingSidebar] = useState(false)
   const [sortMenuPos, setSortMenuPos] = useState<{ top: number; left: number } | null>(null)
   const fileTreeRef = useRef<FileTreeHandle>(null)
+
+  const commitSidebarWidth = useCallback((width: number): void => {
+    const next = clampSidebarWidth(width)
+    setSidebarWidth(next)
+    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(next))
+  }, [])
+
+  const startSidebarResize = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>): void => {
+      if (event.button !== 0) return
+      event.preventDefault()
+      const target = event.currentTarget
+      const pointerId = event.pointerId
+      const startX = event.clientX
+      const startWidth = clampSidebarWidth(sidebarWidth)
+      let latest = startWidth
+      setResizingSidebar(true)
+      try {
+        target.setPointerCapture(pointerId)
+      } catch {
+        // Synthetic pointer events without an active pointer id still drag via window listeners.
+      }
+
+      const onMove = (moveEvent: PointerEvent): void => {
+        if (moveEvent.pointerId !== pointerId) return
+        latest = clampSidebarWidth(startWidth + (moveEvent.clientX - startX))
+        setSidebarWidth(latest)
+      }
+      const onEnd = (endEvent: PointerEvent): void => {
+        if (endEvent.pointerId !== pointerId) return
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onEnd)
+        window.removeEventListener('pointercancel', onEnd)
+        if (target.hasPointerCapture?.(pointerId)) {
+          target.releasePointerCapture(pointerId)
+        }
+        setResizingSidebar(false)
+        commitSidebarWidth(latest)
+      }
+
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onEnd)
+      window.addEventListener('pointercancel', onEnd)
+    },
+    [sidebarWidth, commitSidebarWidth]
+  )
+
+  const resetSidebarWidth = useCallback((): void => {
+    commitSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
+  }, [commitSidebarWidth])
+
+  const handleResizerKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>): void => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      event.preventDefault()
+      const step = event.shiftKey ? 36 : 12
+      commitSidebarWidth(sidebarWidth + (event.key === 'ArrowRight' ? step : -step))
+    },
+    [sidebarWidth, commitSidebarWidth]
+  )
 
   const closeSortMenu = useCallback(() => setSortMenuPos(null), [])
   const handleSortChange = (order: SortOrder): void => {
@@ -343,7 +426,17 @@ function App(): React.JSX.Element {
   const vaultName = vault ? vault.dir.split('/').pop() || '/' : ''
 
   return (
-    <div className={vault ? (sidebarOpen ? 'layout' : 'layout sidebar-hidden') : 'layout no-vault'}>
+    <div
+      className={[
+        vault ? (sidebarOpen ? 'layout' : 'layout sidebar-hidden') : 'layout no-vault',
+        resizingSidebar ? 'is-resizing-sidebar' : ''
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      style={
+        vault ? ({ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties) : undefined
+      }
+    >
       {vault && (
         <aside id="file-sidebar" className="pane sidebar" aria-label="侧栏">
           <header className="pane-header" />
@@ -550,6 +643,22 @@ function App(): React.JSX.Element {
             <span>{syncStatusText(syncStatus)}</span>
           </button>
         </aside>
+      )}
+      {vault && sidebarOpen && (
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label="调整侧栏宽度"
+          aria-valuemin={MIN_SIDEBAR_WIDTH}
+          aria-valuemax={MAX_SIDEBAR_WIDTH}
+          aria-valuenow={sidebarWidth}
+          title="拖拽调整侧栏宽度，双击还原默认"
+          className="sidebar-resizer"
+          onPointerDown={startSidebarResize}
+          onDoubleClick={resetSidebarWidth}
+          onKeyDown={handleResizerKeyDown}
+        />
       )}
       <main className="pane editor" aria-label="编辑器">
         {vault && (

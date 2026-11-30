@@ -1,6 +1,5 @@
 import { BookOpen, FolderOpen, FolderPlus, RefreshCw, SunMoon, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import type { RecentVault } from '../../core/ipc'
+import { useRecentVaults } from './recentVaults'
 
 type Props = {
   onCreateVault: () => void
@@ -29,22 +28,7 @@ export function WelcomeView({
   onSyncRestore,
   onToggleTheme
 }: Props): React.JSX.Element {
-  const [recentVaults, setRecentVaults] = useState<RecentVault[]>([])
-
-  useEffect(() => {
-    let live = true
-    void window.mote?.getRecentVaults?.().then((list) => {
-      if (live && Array.isArray(list)) setRecentVaults(list)
-    })
-    return () => {
-      live = false
-    }
-  }, [])
-
-  async function removeRecent(dir: string): Promise<void> {
-    const next = await window.mote?.removeRecentVault?.(dir)
-    if (next) setRecentVaults(next)
-  }
+  const { recentVaults, removeRecent } = useRecentVaults()
 
   return (
     <div className="welcome-screen">

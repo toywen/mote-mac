@@ -76,7 +76,10 @@ test('welcome view creates a new vault and switches between recent vaults', asyn
 
     // 6. Removing a missing vault from recent list works cleanly
     await rm(join(parentDir, '测试笔记库'), { recursive: true, force: true })
-    await recentSection.getByRole('button', { name: /existing-vault/ }).first().click()
+    await recentSection
+      .getByRole('button', { name: /existing-vault/ })
+      .first()
+      .click()
     await expect(window.getByRole('treeitem', { name: '欢迎', exact: true })).toBeVisible()
     await window.getByRole('button', { name: '当前笔记库 existing-vault，点击切换' }).click()
     await expect(popover.getByText('已失效')).toBeVisible()

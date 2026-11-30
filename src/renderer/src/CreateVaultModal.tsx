@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { CreateVaultInput } from '../../core/ipc'
+import { formatIpcError } from './workspace'
 
 type Props = {
   syncRestore?: boolean
@@ -67,11 +68,7 @@ export function CreateVaultModal({
     try {
       await onSubmit({ parentDir, name: cleanName, seedWelcome })
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
-          : String(err)
-      )
+      setError(formatIpcError(err))
       setBusy(false)
     }
   }

@@ -1,6 +1,7 @@
 import { FolderOpen, FolderPlus, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { RecentVault } from '../../core/ipc'
+import { useRecentVaults } from './recentVaults'
 
 type Props = {
   currentDir?: string
@@ -23,18 +24,11 @@ export function VaultSwitcherModal({
 }: Props): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
-  const [recentVaults, setRecentVaults] = useState<RecentVault[]>([])
+  const { recentVaults } = useRecentVaults()
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     inputRef.current?.focus()
-    let live = true
-    void window.mote?.getRecentVaults?.().then((list) => {
-      if (live && Array.isArray(list)) setRecentVaults(list)
-    })
-    return () => {
-      live = false
-    }
   }, [])
 
   const items = useMemo<SwitcherItem[]>(() => {

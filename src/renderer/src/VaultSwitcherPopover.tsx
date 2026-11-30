@@ -1,7 +1,7 @@
 import { ArrowUpRight, FolderOpen, FolderPlus, Home, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import type { RecentVault } from '../../core/ipc'
+import { useMemo } from 'react'
 import { MenuLayer } from './MenuLayer'
+import { useRecentVaults } from './recentVaults'
 
 type Props = {
   currentDir: string
@@ -24,17 +24,7 @@ export function VaultSwitcherPopover({
   onChooseFolder,
   onCloseVault
 }: Props): React.JSX.Element {
-  const [recentVaults, setRecentVaults] = useState<RecentVault[]>([])
-
-  useEffect(() => {
-    let live = true
-    void window.mote?.getRecentVaults?.().then((list) => {
-      if (live && Array.isArray(list)) setRecentVaults(list)
-    })
-    return () => {
-      live = false
-    }
-  }, [])
+  const { recentVaults, removeRecent } = useRecentVaults()
 
   const items = useMemo(() => {
     if (recentVaults.some((v) => v.dir === currentDir)) return recentVaults
@@ -50,11 +40,6 @@ export function VaultSwitcherPopover({
       ...recentVaults
     ]
   }, [recentVaults, currentDir])
-
-  async function removeRecent(dir: string): Promise<void> {
-    const next = await window.mote?.removeRecentVault?.(dir)
-    if (next) setRecentVaults(next)
-  }
 
   return (
     <MenuLayer onClose={onClose}>

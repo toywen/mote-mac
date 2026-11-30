@@ -68,6 +68,12 @@ type WorkspaceState = {
 const RECENT_LIMIT = 50
 const recentKey = (dir: string): string => `mote.recent:${dir}`
 
+export function formatIpcError(error: unknown): string {
+  return error instanceof Error
+    ? error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
+    : String(error)
+}
+
 export class Workspace {
   private state: WorkspaceState = {
     vault: null,
@@ -108,11 +114,7 @@ export class Workspace {
   }
 
   private fail(error: unknown): void {
-    const message =
-      error instanceof Error
-        ? error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
-        : String(error)
-    this.set({ error: message })
+    this.set({ error: formatIpcError(error) })
   }
 
   connect(): () => void {

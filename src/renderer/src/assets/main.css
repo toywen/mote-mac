@@ -23,6 +23,7 @@
   --hover: rgba(70, 55, 30, 0.055);
   --selected: rgba(70, 55, 30, 0.095);
   --accent: #2d4a3e;
+  --accent-fg: #ffffff;
   --accent-bg: rgba(45, 74, 62, 0.08);
   --notice: #faf3e8;
   --notice-text: #735118;
@@ -100,6 +101,7 @@ html[data-font='hei'] {
     --hover: rgba(255, 245, 225, 0.065);
     --selected: rgba(255, 245, 225, 0.12);
     --accent: #8fc7b3;
+    --accent-fg: #161513;
     --accent-bg: rgba(143, 199, 179, 0.12);
     --notice: #2f271c;
     --notice-text: #f0cb8d;
@@ -142,6 +144,7 @@ html[data-theme='dark'] {
   --hover: rgba(255, 245, 225, 0.065);
   --selected: rgba(255, 245, 225, 0.12);
   --accent: #8fc7b3;
+  --accent-fg: #161513;
   --accent-bg: rgba(143, 199, 179, 0.12);
   --notice: #2f271c;
   --notice-text: #f0cb8d;
@@ -183,6 +186,7 @@ html[data-theme='light'] {
   --hover: rgba(70, 55, 30, 0.055);
   --selected: rgba(70, 55, 30, 0.095);
   --accent: #2d4a3e;
+  --accent-fg: #ffffff;
   --accent-bg: rgba(45, 74, 62, 0.08);
   --notice: #faf3e8;
   --notice-text: #735118;
@@ -253,12 +257,18 @@ body {
 }
 
 .layout {
-  --sidebar-width: 244px;
+  --sidebar-width: 248px;
   display: flex;
   height: 100%;
   width: 100%;
   overflow: hidden;
   position: relative;
+}
+
+.layout.is-resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .pane {
@@ -269,9 +279,9 @@ body {
 }
 
 .pane.sidebar {
-  width: var(--sidebar-width);
-  min-width: var(--sidebar-width);
-  max-width: var(--sidebar-width);
+  width: min(var(--sidebar-width), 45vw);
+  min-width: min(var(--sidebar-width), 45vw);
+  max-width: min(var(--sidebar-width), 45vw);
   flex-shrink: 0;
   height: 100%;
   overflow: hidden;
@@ -286,8 +296,12 @@ body {
     visibility 200ms;
 }
 
+.layout.is-resizing-sidebar .pane.sidebar {
+  transition: none;
+}
+
 .layout.sidebar-hidden .pane.sidebar {
-  margin-left: calc(-1 * var(--sidebar-width));
+  margin-left: calc(-1 * min(var(--sidebar-width), 45vw));
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -297,6 +311,37 @@ body {
     opacity 180ms ease,
     border-right-color 200ms ease,
     visibility 0s 200ms;
+}
+
+.sidebar-resizer {
+  position: relative;
+  width: 7px;
+  margin-left: -4px;
+  margin-right: -3px;
+  flex-shrink: 0;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 20;
+  outline: none;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.sidebar-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background 140ms ease;
+}
+
+.sidebar-resizer:hover::after,
+.sidebar-resizer:focus-visible::after,
+.layout.is-resizing-sidebar .sidebar-resizer::after {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .pane.editor {
@@ -798,24 +843,7 @@ svg.lucide {
 .vault-switcher-trigger .vault-seal,
 .vault-seal.is-current {
   background: var(--accent);
-  color: #ffffff;
-}
-
-@media (prefers-color-scheme: dark) {
-  .vault-switcher-trigger .vault-seal,
-  .vault-seal.is-current {
-    color: #161513;
-  }
-}
-
-html[data-theme='dark'] .vault-switcher-trigger .vault-seal,
-html[data-theme='dark'] .vault-seal.is-current {
-  color: #161513;
-}
-
-html[data-theme='light'] .vault-switcher-trigger .vault-seal,
-html[data-theme='light'] .vault-seal.is-current {
-  color: #ffffff;
+  color: var(--accent-fg);
 }
 
 .vault-name-text {
@@ -847,7 +875,7 @@ html[data-theme='light'] .vault-seal.is-current {
 .vault-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   flex-shrink: 0;
   opacity: 0;
   transition: opacity 200ms ease;
@@ -860,8 +888,8 @@ html[data-theme='light'] .vault-seal.is-current {
 }
 
 .vault-actions .icon-button {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 5px;
   color: var(--muted);
 }
@@ -1025,7 +1053,7 @@ html[data-theme='light'] .vault-seal.is-current {
 
 .button.primary {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-fg);
   border-color: var(--accent);
 }
 .button.primary:hover {
@@ -1362,9 +1390,6 @@ html[data-theme='light'] .vault-seal.is-current {
 }
 
 @media (max-width: 740px) {
-  .layout {
-    --sidebar-width: 180px;
-  }
   .backlinks {
     display: none;
   }
@@ -2760,18 +2785,4 @@ html[data-theme='light'] .vault-seal.is-current {
   padding: 12px 18px;
   border-top: 1px solid var(--border);
   background: var(--sidebar);
-}
-
-@media (prefers-color-scheme: dark) {
-  .button.primary {
-    color: #161513;
-  }
-}
-
-html[data-theme='dark'] .button.primary {
-  color: #161513;
-}
-
-html[data-theme='light'] .button.primary {
-  color: #ffffff;
 }
