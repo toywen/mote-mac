@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ContentHash, VaultPath } from '../core/ipc.ts'
 import { Vault } from './vault.ts'
@@ -199,4 +200,64 @@ describe('what the sync module uses', () => {
     expect(await heard).toContain('b.md')
     expect(notified).not.toContain('b.md')
   })
+})
+
+describe('a note whose bytes are not UTF-8', () => {
+  // Every path a subscriber hears of, and every path the renderer is told changed, from now on.
+  async function listen(): Promise<{ heard: Set<string>; told: Set<string> }> {
+    const heard = new Set<string>()
+    const told = new Set<string>()
+    vault.close()
+    vault = await Vault.open(root, (change) => change.changed.forEach((path) => told.add(path)))
+    vault.subscribe((change) => change.paths.forEach((path) => heard.add(path)))
+    return { heard, told }
+  }
+
+  // Waits for every path to be in `set`, up to a second: 20 times the watcher's usual delay.
+  async function reaches(set: Set<string>, paths: string[], who: string): Promise<void> {
+    const end = Date.now() + 1000
+    while (!paths.every((path) => set.has(path))) {
+      const missing = paths.filter((path) => !set.has(path))
+      if (Date.now() > end) throw new Error(`${who} never heard of ${missing.join(', ')}`)
+      await new Promise((done) => setTimeout(done, 5))
+    }
+  }
+
+  // What a note may hold: any bytes, UTF-8 text, or text in a single-byte encoding like Latin-1.
+  const noteBytes = fc.oneof(
+    fc.uint8Array({ minLength: 1, maxLength: 12 }).map((bytes) => Buffer.from(bytes)),
+    fc.string({ unit: 'grapheme', minLength: 1 }).map((text) => Buffer.from(text, 'utf8')),
+    fc
+      .string({ unit: fc.constantFrom(...'cafénaïveÀÿ '), minLength: 1 })
+      .map((text) => Buffer.from(text, 'latin1'))
+  )
+
+  it('after mote saves a note, any change another program makes to it reaches the renderer and a subscriber', async () => {
+    const { heard, told } = await listen()
+    let run = 0
+    const note = fc
+      .record({ text: fc.string(), bytes: noteBytes })
+      .filter(({ text, bytes }) => !bytes.equals(Buffer.from(text)))
+    await fc.assert(
+      fc.asyncProperty(fc.array(note, { minLength: 1, maxLength: 3 }), async (notes) => {
+        run++
+        const paths = notes.map((_, i) => p(`b${run}-${i}.md`))
+        await Promise.all(
+          notes.map(async ({ text }, i) => {
+            expect(await vault.writeNote(paths[i], text, null)).toMatchObject({ ok: true })
+            heard.delete(paths[i])
+          })
+        )
+        await reaches(heard, paths, 'the subscriber')
+        for (const path of paths) {
+          heard.delete(path)
+          told.delete(path)
+        }
+        await Promise.all(notes.map(({ bytes }, i) => writeFile(join(root, paths[i]), bytes)))
+        await reaches(told, paths, 'the renderer')
+        await reaches(heard, paths, 'the subscriber')
+      }),
+      { numRuns: 12 }
+    )
+  }, 60_000)
 })
