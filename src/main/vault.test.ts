@@ -1,12 +1,25 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ContentHash, VaultPath } from '../core/ipc.ts'
 import { Vault } from './vault.ts'
 
 const p = (path: string): VaultPath => path as VaultPath
+const sha = (bytes: Buffer): ContentHash =>
+  createHash('sha256').update(bytes).digest('hex') as ContentHash
 
 let base: string
 let outside: string
@@ -85,6 +98,131 @@ describe('a folder of the vault that is a symlink to a folder outside it', () =>
       expect(await readdir(root)).toContain('b.md')
     })
   }
+})
+
+describe('any write aimed through a symlinked folder', () => {
+  // Every folder, file and symlink under `dir`, with each file's bytes.
+  async function tree(dir: string, prefix = ''): Promise<Record<string, string>> {
+    const result: Record<string, string> = {}
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = prefix + entry.name
+      const full = join(dir, entry.name)
+      if (entry.isDirectory())
+        Object.assign(result, { [`${path}/`]: '' }, await tree(full, `${path}/`))
+      else if (entry.isSymbolicLink()) result[path] = `-> ${await readlink(full)}`
+      else result[path] = (await readFile(full)).toString('hex')
+    }
+    return result
+  }
+
+  // Where the symlinked folder is in the vault, and where in the folder outside it points.
+  const layout = fc.record({
+    at: fc.constantFrom('', 'f', 'f/g'),
+    target: fc.constantFrom('', 'x', 'x/y')
+  })
+  const linkName = { '': '链接', x: 'link-x', 'x/y': 'link xy' }
+  // Where a write lands below the symlink: any depth, on a name that may already be there.
+  const aim = fc.record({
+    below: fc.array(fc.constantFrom('x', 'y', '新'), { maxLength: 2 }),
+    leaf: fc.constantFrom('s.md', 'p.png', 'n.md')
+  })
+  const write = fc.record({
+    op: fc.constantFrom(
+      'createNote',
+      'createNoteInVault',
+      'createFolder',
+      'writeNote',
+      'writeFile',
+      'trash',
+      'renameOrMove',
+      'saveAttachment'
+    ),
+    // writeNote, writeFile and trash: pass the hash of the file that is there.
+    overBase: fc.boolean(),
+    // renameOrMove: what moves to the aim.
+    from: fc.constantFrom('a.md', 'f', 'f/b.md', 'f/g/c.png'),
+    updateLinks: fc.boolean(),
+    // saveAttachment: the note's own folder (`./`) or the aim's folder as the attachment folder.
+    sameFolder: fc.boolean()
+  })
+
+  it('175110f: changes no byte outside the vault, at any depth', async () => {
+    const vaultDir = join(base, 'layout', 'vault')
+    const away = join(base, 'layout', 'outside')
+    let shared: Vault | undefined
+    let pristine: Record<string, string> = {}
+    // One vault on disk holds every symlink a layout can name, so a run makes nothing on disk
+    // unless the run before it changed something.
+    async function build(): Promise<void> {
+      shared?.close()
+      await rm(join(base, 'layout'), { recursive: true, force: true })
+      for (const folder of ['', 'x', 'x/y']) {
+        await mkdir(join(away, folder), { recursive: true })
+        await writeFile(join(away, folder, 's.md'), `secret in ${folder}`)
+        await writeFile(join(away, folder, 'p.png'), 'png')
+      }
+      await mkdir(join(vaultDir, 'f', 'g'), { recursive: true })
+      await writeFile(join(vaultDir, 'a.md'), 'see [[b]]')
+      await writeFile(join(vaultDir, 'f', 'b.md'), 'b')
+      await writeFile(join(vaultDir, 'f', 'g', 'c.png'), 'png')
+      await mkdir(join(vaultDir, '.obsidian'))
+      for (const at of ['', 'f', 'f/g'])
+        for (const [target, name] of Object.entries(linkName))
+          await symlink(join(away, target), join(vaultDir, at, name))
+      pristine = await tree(away)
+      shared = await Vault.open(vaultDir, () => {})
+    }
+    await build()
+    let changed = false
+    try {
+      await fc.assert(
+        fc.asyncProperty(layout, aim, write, async (layout, aim, write) => {
+          if (changed) await build()
+          const link = [layout.at, linkName[layout.target]].filter(Boolean).join('/')
+          const through = [link, ...aim.below].join('/')
+          const target = p(`${through}/${aim.leaf}`)
+          const there = pristine[[layout.target, ...aim.below, aim.leaf].filter(Boolean).join('/')]
+          const baseHash = write.overBase && there ? sha(Buffer.from(there, 'hex')) : null
+          // The attachment folder comes from the vault's config, which a vault reads as it opens.
+          let opened = shared!
+          if (write.op === 'saveAttachment') {
+            await writeFile(
+              join(vaultDir, '.obsidian', 'app.json'),
+              JSON.stringify({ attachmentFolderPath: write.sameFolder ? './' : through })
+            )
+            opened = await Vault.open(vaultDir, () => {})
+          }
+          const calls: Record<typeof write.op, () => Promise<unknown>> = {
+            createNote: () => opened.createNote(target),
+            createNoteInVault: () => opened.createNoteInVault(p(through), 'new'),
+            createFolder: () => opened.createFolder(p(through), 'new'),
+            writeNote: () => opened.writeNote(target, 'x', baseHash),
+            writeFile: () => opened.writeFile(target, Buffer.from('x'), baseHash),
+            trash: () =>
+              opened.trash(target, (full) => rm(full, { recursive: true }), baseHash ?? undefined),
+            renameOrMove: () => opened.renameOrMove(p(write.from), target, write.updateLinks),
+            saveAttachment: () =>
+              opened.saveAttachment(
+                write.sameFolder ? target : p('a.md'),
+                'new.png',
+                Buffer.from('x')
+              )
+          }
+          const wentThrough = await calls[write.op]().then(
+            () => true,
+            () => false
+          )
+          if (opened !== shared) opened.close()
+          const after = await tree(away)
+          // A write that went through may have changed the vault too, so the next run builds anew.
+          changed = wentThrough || JSON.stringify(after) !== JSON.stringify(pristine)
+          expect(after).toEqual(pristine)
+        })
+      )
+    } finally {
+      shared?.close()
+    }
+  }, 60_000)
 })
 
 describe('folders that do not exist yet', () => {
@@ -199,4 +337,91 @@ describe('what the sync module uses', () => {
     expect(await heard).toContain('b.md')
     expect(notified).not.toContain('b.md')
   })
+})
+
+describe('a note whose bytes are not UTF-8', () => {
+  // Every path a subscriber hears of, and every path the renderer is told changed, from now on.
+  async function listen(): Promise<{ heard: Set<string>; told: Set<string> }> {
+    const heard = new Set<string>()
+    const told = new Set<string>()
+    vault.close()
+    vault = await Vault.open(root, (change) => change.changed.forEach((path) => told.add(path)))
+    vault.subscribe((change) => change.paths.forEach((path) => heard.add(path)))
+    return { heard, told }
+  }
+
+  // Waits for every path to be in `set`, up to a second: 20 times the watcher's usual delay.
+  async function reaches(set: Set<string>, paths: string[], who: string): Promise<void> {
+    const end = Date.now() + 1000
+    while (!paths.every((path) => set.has(path))) {
+      const missing = paths.filter((path) => !set.has(path))
+      if (Date.now() > end) throw new Error(`${who} never heard of ${missing.join(', ')}`)
+      await new Promise((done) => setTimeout(done, 5))
+    }
+  }
+
+  // What a note may hold: any bytes, UTF-8 text, or text in a single-byte encoding like Latin-1.
+  const noteBytes = fc.oneof(
+    fc.uint8Array({ minLength: 1, maxLength: 12 }).map((bytes) => Buffer.from(bytes)),
+    fc.string({ unit: 'grapheme', minLength: 1 }).map((text) => Buffer.from(text, 'utf8')),
+    fc
+      .string({ unit: fc.constantFrom(...'cafénaïveÀÿ '), minLength: 1 })
+      .map((text) => Buffer.from(text, 'latin1'))
+  )
+
+  it('d7405e3: whatever bytes mote writes to a note, a subscriber hears the write', async () => {
+    const { heard } = await listen()
+    let run = 0
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.record({ bytes: noteBytes, over: fc.boolean() }), {
+          minLength: 1,
+          maxLength: 4
+        }),
+        async (writes) => {
+          run++
+          const paths = writes.map((_, i) => p(`a${run}-${i}.md`))
+          await Promise.all(
+            writes.map(async ({ bytes, over }, i) => {
+              const old = over ? Buffer.from('old\n') : null
+              if (old) expect(await vault.writeFile(paths[i], old, null)).toEqual({ ok: true })
+              expect(await vault.writeFile(paths[i], bytes, old && sha(old))).toEqual({ ok: true })
+              heard.delete(paths[i])
+            })
+          )
+          await reaches(heard, paths, 'the subscriber')
+        }
+      ),
+      { numRuns: 20 }
+    )
+  }, 60_000)
+
+  it('5ab5f43: after mote saves a note, any change another program makes to it reaches the renderer and a subscriber', async () => {
+    const { heard, told } = await listen()
+    let run = 0
+    const note = fc
+      .record({ text: fc.string(), bytes: noteBytes })
+      .filter(({ text, bytes }) => !bytes.equals(Buffer.from(text)))
+    await fc.assert(
+      fc.asyncProperty(fc.array(note, { minLength: 1, maxLength: 3 }), async (notes) => {
+        run++
+        const paths = notes.map((_, i) => p(`b${run}-${i}.md`))
+        await Promise.all(
+          notes.map(async ({ text }, i) => {
+            expect(await vault.writeNote(paths[i], text, null)).toMatchObject({ ok: true })
+            heard.delete(paths[i])
+          })
+        )
+        await reaches(heard, paths, 'the subscriber')
+        for (const path of paths) {
+          heard.delete(path)
+          told.delete(path)
+        }
+        await Promise.all(notes.map(({ bytes }, i) => writeFile(join(root, paths[i]), bytes)))
+        await reaches(told, paths, 'the renderer')
+        await reaches(heard, paths, 'the subscriber')
+      }),
+      { numRuns: 12 }
+    )
+  }, 60_000)
 })

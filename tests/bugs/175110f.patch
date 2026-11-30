@@ -1,0 +1,20 @@
+diff --git a/src/main/vaultFs.ts b/src/main/vaultFs.ts
+index 6969a83..fbc152f 100644
+--- a/src/main/vaultFs.ts
++++ b/src/main/vaultFs.ts
+@@ -9,7 +9,6 @@ const refuse = (): Error => new Error('路径经过符号链接，无法访问')
+ 
+ export async function locate(root: string, path: string): Promise<InVault> {
+   const full = join(root, parseVaultPath(path))
+-  if ((await realpath(dirname(full))) !== dirname(full)) throw refuse()
+   return full as InVault
+ }
+ 
+@@ -20,7 +19,6 @@ export async function ensureFolder(root: string, folder: string): Promise<InVaul
+     await mkdir(dir).catch((error: unknown) => {
+       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+     })
+-    if (!(await lstat(dir)).isDirectory()) throw refuse()
+   }
+   return dir as InVault
+ }

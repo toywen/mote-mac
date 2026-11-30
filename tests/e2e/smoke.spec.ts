@@ -1,4 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test'
+import fc from 'fast-check'
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, openVault } from './app'
@@ -62,6 +63,115 @@ test('long file trees preserve the vault name and can be collapsed', async () =>
     await window.getByRole('button', { name: '展开文件树' }).click()
     await expect(first).toHaveAttribute('aria-selected', 'true')
     await expect(first).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+// How far each side of the vault name is cut off by the sidebar's clipping boxes and the window.
+type Cut = { top: number; bottom: number; left: number; right: number }
+
+test('2a18bc5: however long the expanded file tree, the vault name stays whole', async () => {
+  // A passing run takes about 20 s. Shrinking a counterexample builds many more vaults.
+  test.slow()
+  const info = test.info()
+  const app = await launch(info.outputPath('settings'))
+  const vaultName = (unit: string, maxLength: number): fc.Arbitrary<string> =>
+    fc
+      .string({ unit: fc.constantFrom(...unit), minLength: 1, maxLength })
+      .filter((name) => name.trim() === name)
+  let made = 0
+  try {
+    const window = await app.firstWindow()
+    const start = info.outputPath('start')
+    await mkdir(start, { recursive: true })
+    await openVault(app, window, start)
+    const tree = window.getByRole('tree', { name: '文件树' })
+    const name = window.locator('.vault-name-text')
+    // Resizes the window and waits for the page to take the height the window got, which the
+    // screen may make shorter than asked.
+    const resize = async (height: number): Promise<void> => {
+      await app.evaluate(({ BrowserWindow }, height) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(1200, height)
+      }, height)
+      await expect
+        .poll(async () => {
+          const [, got] = await app.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()[0].getContentSize()
+          )
+          return (await window.evaluate(() => innerHeight)) === got
+        })
+        .toBe(true)
+    }
+
+    await fc.assert(
+      fc.asyncProperty(
+        fc.oneof(
+          vaultName('笔记库知识工作个人日记项目研究读书生活的', 40),
+          vaultName('abcdefghijklmnopqrstuvwxyzXYZ0123456789 _-', 60),
+          vaultName('笔记库 Vault 知识 notes 2026-_', 50)
+        ),
+        fc.integer({ min: 0, max: 30 }),
+        fc.array(fc.record({ notes: fc.integer({ min: 0, max: 150 }), open: fc.boolean() }), {
+          minLength: 1,
+          maxLength: 4
+        }),
+        fc.integer({ min: 260, max: 900 }),
+        async (vault, rootNotes, folders, height) => {
+          const dir = join(info.outputPath('vaults'), String(++made), vault)
+          await mkdir(dir, { recursive: true })
+          const files = Array.from({ length: rootNotes }, (_, i) => `笔记${i}.md`)
+          for (const [f, { notes }] of folders.entries()) {
+            await mkdir(join(dir, `文件夹${f}`))
+            for (let i = 0; i < notes; i++) files.push(`文件夹${f}/note-${i}.md`)
+          }
+          await Promise.all(files.map((file) => writeFile(join(dir, file), 'note')))
+          // The vault menu is taller than a short window, so open the vault in a tall one.
+          await resize(2000)
+          await app.evaluate(({ dialog }, path) => {
+            dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+          }, dir)
+          await window.getByRole('button', { name: /^当前笔记库 / }).click()
+          await window
+            .getByRole('menu', { name: '笔记库菜单' })
+            .getByRole('menuitem', { name: /打开本地文件夹/ })
+            .click()
+          await expect(name).toHaveText(vault)
+          // A folder of the last vault with the same path may still be open.
+          for (const [f, { open }] of folders.entries()) {
+            const folder = tree.getByRole('treeitem', { name: `文件夹${f}`, exact: true })
+            if ((await folder.getAttribute('aria-expanded')) !== String(open)) await folder.click()
+          }
+          const rows = folders.reduce((n, f) => n + 1 + (f.open ? f.notes : 0), rootNotes)
+          await expect(tree.getByRole('treeitem')).toHaveCount(rows)
+          await resize(height)
+
+          // The name is whole when no box that clips its content, nor the window, cuts it.
+          const seen = await name.evaluate((label): { width: number; cut: Cut } => {
+            const box = label.getBoundingClientRect()
+            const cut: Cut = { top: 0, bottom: 0, left: 0, right: 0 }
+            const clip = (left: number, top: number, right: number, bottom: number): void => {
+              cut.top = Math.max(cut.top, Math.round(top - box.top))
+              cut.bottom = Math.max(cut.bottom, Math.round(box.bottom - bottom))
+              cut.left = Math.max(cut.left, Math.round(left - box.left))
+              cut.right = Math.max(cut.right, Math.round(box.right - right))
+            }
+            clip(0, 0, innerWidth, innerHeight)
+            for (let el = label.parentElement; el; el = el.parentElement) {
+              if (getComputedStyle(el).overflow === 'visible') continue
+              const outer = el.getBoundingClientRect()
+              const left = outer.left + el.clientLeft
+              const top = outer.top + el.clientTop
+              clip(left, top, left + el.clientWidth, top + el.clientHeight)
+            }
+            return { width: Math.round(box.width), cut }
+          })
+          expect(seen.cut).toEqual({ top: 0, bottom: 0, left: 0, right: 0 })
+          expect(seen.width).toBeGreaterThan(0)
+        }
+      ),
+      { numRuns: 20 }
+    )
   } finally {
     await app.close()
   }

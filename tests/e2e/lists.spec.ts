@@ -1,9 +1,20 @@
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import fc from 'fast-check'
 import { cp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, openVault } from './app'
 
 const fixture = 'tests/fixtures/vaults/lists'
+
+// A property in the real window tries a few inputs. Shrinking stops in time for the test's 30 s
+// limit, and a run too slow to try them all fails instead of passing on fewer.
+const runs = (
+  numRuns: number
+): { numRuns: number; interruptAfterTimeLimit: number; markInterruptAsFailure: boolean } => ({
+  numRuns,
+  interruptAfterTimeLimit: 20_000,
+  markInterruptAsFailure: true
+})
 
 async function start(): Promise<{
   app: ElectronApplication
@@ -56,20 +67,115 @@ test('list bullets, numbers and task checkboxes stay rendered while the cursor i
   }
 })
 
-test('a list inside a quote or callout keeps its markers inside the border and indents like any list', async () => {
+test('d183786-border: every list marker in a quote or callout is drawn right of its border', async () => {
+  const { app, window, editor } = await start()
+  try {
+    await editor.click()
+    const item = fc.record({
+      level: fc.nat(2),
+      marker: fc.constantFrom('-', '*', '+', '1.', '9.', '10.', '123)', '- [ ]', '- [x]', '1. [ ]'),
+      text: fc.string({ unit: fc.constantFrom(...'项目子任务abc'), minLength: 1, maxLength: 6 })
+    })
+    const container = fc.oneof(
+      fc.integer({ min: 1, max: 3 }).map((depth) => ({ head: [], prefix: '> '.repeat(depth) })),
+      fc
+        .record({
+          kind: fc.constantFrom(
+            'note',
+            'info',
+            'tip',
+            'warning',
+            'danger',
+            'example',
+            'quote',
+            'x'
+          ),
+          title: fc.constantFrom('', ' 标题'),
+          inner: fc.constantFrom('> ', '> > ')
+        })
+        .map(({ kind, title, inner }) => ({ head: [`> [!${kind}]${title}`, '>'], prefix: inner }))
+    )
+    const blocks = fc.array(
+      fc.record({ container, items: fc.array(item, { minLength: 1, maxLength: 5 }) }),
+      {
+        minLength: 1,
+        maxLength: 3
+      }
+    )
+    await fc.assert(
+      fc.asyncProperty(blocks, fc.boolean(), async (blocks, reading) => {
+        const text = blocks.map(({ container, items }) => {
+          // Each item nests at most one level below the one before, under that item's text. A
+          // number other than 1 cannot interrupt a paragraph, so an empty line comes before it.
+          const columns: number[] = []
+          const lines = items.flatMap(({ level, marker, text }) => {
+            const depth = Math.min(level, columns.length)
+            const indent = depth === 0 ? 0 : columns[depth - 1]
+            columns.length = depth
+            columns.push(indent + marker.split(' ')[0].length + 1)
+            const line = `${container.prefix}${' '.repeat(indent)}${marker} ${text}`
+            return /^\d/.test(marker) && !/^1[.)]/.test(marker)
+              ? [container.prefix.trimEnd(), line]
+              : [line]
+          })
+          return [...container.head, ...lines].join('\n')
+        })
+        await window.keyboard.press('Meta+A')
+        await window.keyboard.insertText(`${text.join('\n\n')}\n\n尾。`)
+        const items = blocks.reduce((sum, block) => sum + block.items.length, 0)
+        await expect(editor.locator('.cm-line.mote-list')).toHaveCount(items)
+        if (reading) {
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'false')
+        }
+        // Each marker the reader sees: the bullet's dot, the number, and the checkbox.
+        const markers = await editor.evaluate((content) =>
+          [...content.querySelectorAll('.cm-line.mote-list')].flatMap((line) => {
+            const style = getComputedStyle(line)
+            let border = line.getBoundingClientRect().left + parseFloat(style.borderLeftWidth)
+            // A quote inside a callout draws its own bar inside the callout's border.
+            if (line.matches('.mote-callout.mote-quote'))
+              border += parseFloat(style.backgroundPositionX) + parseFloat(style.backgroundSize)
+            const lefts = [...line.querySelectorAll('.mote-task-box input')].map(
+              (box) => box.getBoundingClientRect().left
+            )
+            for (const marker of line.querySelectorAll('.mote-list-marker')) {
+              if (getComputedStyle(marker).visibility === 'hidden') continue
+              if (marker.matches('.mote-list-marker-bullet')) {
+                const dot = getComputedStyle(marker, '::before')
+                const right = marker.getBoundingClientRect().right
+                lefts.push(right - parseFloat(dot.right) - parseFloat(dot.width))
+              } else {
+                const range = document.createRange()
+                range.selectNodeContents(marker)
+                lefts.push(range.getBoundingClientRect().left)
+              }
+            }
+            return lefts.map((left) => ({ line: line.textContent, border, left }))
+          })
+        )
+        if (reading) {
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'true')
+        }
+        expect(markers.length).toBeGreaterThanOrEqual(items)
+        for (const marker of markers)
+          expect(marker.left, `${marker.line} marker`).toBeGreaterThanOrEqual(marker.border)
+      }),
+      runs(25)
+    )
+  } finally {
+    await app.close()
+  }
+})
+
+test('a list inside a quote indents like any list', async () => {
   const { app, editor } = await start()
   try {
     const line = (text: string): Locator => editor.locator('.cm-line').filter({ hasText: text })
     const marker = async (text: string): Promise<{ x: number; right: number }> => {
       const box = (await line(text).locator('.mote-list-marker').boundingBox())!
       return { x: box.x, right: box.x + box.width }
-    }
-    for (const text of ['引用一', '引用二', '引用外', '引用内', '标注一']) {
-      const box = (await line(text).boundingBox())!
-      const border = await line(text).evaluate((el) =>
-        parseFloat(getComputedStyle(el).borderLeftWidth)
-      )
-      expect((await marker(text)).x, text).toBeGreaterThanOrEqual(box.x + border)
     }
     const step = (await marker('普通内')).right - (await marker('普通外')).right
     expect((await marker('引用内')).right - (await marker('引用外')).right).toBeCloseTo(step, 0)

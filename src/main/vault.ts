@@ -326,8 +326,9 @@ export class Vault {
       if (this.entries.get(path)?.kind !== 'note') continue
       const ownHash = this.ownWrites.get(path)
       if (ownHash) {
-        const current = await this.readNote(path)
-        if (current?.hash === ownHash) continue
+        // Bytes, not text: a note another program saved in another encoding must not throw here.
+        const current = await this.readFile(path)
+        if (current && hash(current) === ownHash) continue
         this.ownWrites.delete(path)
       }
       changed.push(path)
@@ -755,13 +756,12 @@ export class Vault {
       }
       const note = kind(clean) === 'note'
       if (note) {
-        // refresh reads an own write back as text, so a note that is not UTF-8 is left to it.
+        this.ownWrites.set(clean, hash(bytes))
+        // A note that is not UTF-8 has no text to index.
         try {
           this.index.set(clean, noteVersion(bytes).text)
-          this.ownWrites.set(clean, hash(bytes))
         } catch {
           this.index.delete(clean)
-          this.ownWrites.delete(clean)
         }
       }
       this.notify({

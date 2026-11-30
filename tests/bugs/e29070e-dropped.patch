@@ -1,0 +1,15 @@
+diff --git a/src/renderer/src/workspace.ts b/src/renderer/src/workspace.ts
+index b0ff4f8..50c743c 100644
+--- a/src/renderer/src/workspace.ts
++++ b/src/renderer/src/workspace.ts
+@@ -631,9 +631,7 @@ export class Workspace {
+ 
+   save(keepMine = false): Promise<boolean> {
+     this.clearSaveTimers()
+-    // A save asked for while another runs, such as an autosave timer, waits for it and then
+-    // saves what is left. Returning the running save would drop the request.
+-    if (this.saving) return this.saving.then(() => this.save(keepMine))
++    if (this.saving) return this.saving
+     const { doc, vault } = this.state
+     if (
+       !doc ||

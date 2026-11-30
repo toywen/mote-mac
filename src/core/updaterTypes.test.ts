@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
 import { isNewerVersion, pickBestAsset, type ReleaseAsset } from './updaterTypes.js'
 
 describe('updaterTypes - isNewerVersion', () => {
@@ -113,5 +114,64 @@ describe('updaterTypes - pickBestAsset', () => {
     ]
     expect(pickBestAsset(universalAssets, 'x64')?.name).toBe('mote-1.0.1-universal-mac.zip')
     expect(pickBestAsset(universalAssets, 'arm64')?.name).toBe('mote-1.0.1-universal-mac.zip')
+  })
+})
+
+describe('updaterTypes - pickBestAsset on any release', () => {
+  type Part = {
+    arch: 'arm64' | 'aarch64' | 'x64' | 'universal' | ''
+    platform: 'mac' | 'darwin' | ''
+    ext: 'zip' | 'dmg' | 'exe' | 'zip.blockmap' | 'yml'
+    archFirst: boolean
+    upper: boolean
+  }
+  const part = fc.record({
+    arch: fc.constantFrom('arm64', 'aarch64', 'x64', 'universal', '') as fc.Arbitrary<Part['arch']>,
+    platform: fc.constantFrom('mac', 'darwin', '') as fc.Arbitrary<Part['platform']>,
+    ext: fc.constantFrom('zip', 'dmg', 'exe', 'zip.blockmap', 'yml') as fc.Arbitrary<Part['ext']>,
+    archFirst: fc.boolean(),
+    upper: fc.boolean()
+  })
+  const nameOf = (p: Part): string => {
+    const tags = p.archFirst ? [p.arch, p.platform] : [p.platform, p.arch]
+    const name = ['mote', '1.0.1', ...tags].filter(Boolean).join('-') + '.' + p.ext
+    return p.upper ? name.toUpperCase() : name
+  }
+
+  // Lower is better; null means never offer it. An Intel Mac runs no arm64 build; an Apple
+  // silicon Mac runs any Mac build, x64 ones through Rosetta. Only a zip or a dmg installs.
+  // Within that: the Mac's own arch, then universal, then a Mac build tagged with no other arch,
+  // and on Apple silicon last of all any other build. A zip beats a dmg of the same rank.
+  const rank = (p: Part, target: 'arm64' | 'x64'): number | null => {
+    if (p.ext !== 'zip' && p.ext !== 'dmg') return null
+    const arm = p.arch === 'arm64' || p.arch === 'aarch64'
+    if (target === 'x64' && arm) return null
+    const zip = p.ext === 'zip' ? 0 : 1
+    if (p.arch === target) return zip
+    if (p.arch === 'universal') return 2 + zip
+    const other = target === 'arm64' ? p.arch === 'x64' : arm
+    if (!other && p.platform) return 4 + zip
+    return target === 'arm64' ? 6 + zip : null
+  }
+
+  it('0981906: offers only a build the Mac can run, the best ranked one there is', () => {
+    fc.assert(
+      fc.property(
+        fc.array(part, { maxLength: 6 }),
+        fc.constantFrom('x64', 'arm64'),
+        (parts, target) => {
+          const assets: ReleaseAsset[] = parts.map((p, i) => ({
+            name: nameOf(p),
+            browserDownloadUrl: `https://example.com/${i}`,
+            size: 100,
+            contentType: 'application/octet-stream'
+          }))
+          const ranks = parts.map((p) => rank(p, target))
+          const best = Math.min(...ranks.map((r) => r ?? Infinity))
+          const expected = best === Infinity ? null : assets[ranks.indexOf(best)]
+          expect(pickBestAsset(assets, target)).toBe(expected)
+        }
+      )
+    )
   })
 })

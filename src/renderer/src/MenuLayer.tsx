@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom'
 
 // The layer every menu opens in. It renders into document.body, because a pane can be its own
 // stacking context, and a backdrop inside one sits under the other panes and never gets their
-// clicks. A click or right-click outside the menu closes it, and so does Escape.
+// clicks. A click or right-click outside the menu closes it, and so does Escape. React passes a
+// portal's events on to the components it sits in, so the backdrop stops them: the file tree
+// would open its own menu at a right-click anywhere in the window.
 export function MenuLayer({
   onClose,
   children
@@ -26,9 +28,13 @@ export function MenuLayer({
     <>
       <div
         className="context-menu-backdrop"
-        onClick={onClose}
+        onClick={(e) => {
+          e.stopPropagation()
+          onClose()
+        }}
         onContextMenu={(e) => {
           e.preventDefault()
+          e.stopPropagation()
           onClose()
         }}
       />

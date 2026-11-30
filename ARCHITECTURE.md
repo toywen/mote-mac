@@ -30,7 +30,7 @@
 | `src/core/`                  | 纯 TypeScript，主进程和渲染进程共用。不能引用 Electron                                                                                                                            |
 | `src/core/ipc.ts`            | 库内路径、笔记库配置、`MoteApi` 接口和 IPC 通道名。IPC 的唯一定义                                                                                                                 |
 | `src/core/text.ts`           | 规范化文本：去掉 BOM，换行统一成 `\n`。链接位置都指向规范化文本                                                                                                                   |
-| `src/core/markdown.ts`       | 唯一的解析器配置（`@lezer/markdown` 加双链、嵌入、属性块），从笔记里提取链接和标签。`calloutHeader` 判断一个引用是不是 callout，读出类型和标题                                          |
+| `src/core/markdown.ts`       | 唯一的解析器配置（`@lezer/markdown` 加双链、嵌入、属性块），从笔记里提取链接和标签。`calloutHeader` 判断一个引用是不是 callout，读出类型和标题                                    |
 | `src/core/resolve.ts`        | 链接解析，照搬 Obsidian 的 `getLinkpathDest`                                                                                                                                      |
 | `src/core/linkText.ts`       | 新链接的文字，照搬 Obsidian 的 `fileToLinktext` 和它 `[[` 列表插入的文字。按笔记库配置选双链或 Markdown 链接，以及最短、相对、绝对路径                                            |
 | `src/core/linkDest.ts`       | 链接去向：一个链接点击后去哪里。上色和点击都读它。不存在的笔记的新建路径照搬 Obsidian 的 `openLinkText`。外部网址的白名单也在这里                                                 |
@@ -55,10 +55,10 @@
 | `src/main/syncController.ts` | 管一个笔记库的 `Sync`：读设置启动、设置变了先停再起、把状态推给显示这个笔记库的窗口。写不进去时把问题写进状态行                                                                   |
 | `src/main/syncServer.ts`     | 同步服务的地址：内置的默认地址，`settings.json` 里 `syncServerUrl` 的读取和校验                                                                                                   |
 | `src/main/ai.ts`             | 助手的 DeepSeek 客户端：拼提示词、发请求、读流式回答。`settings.json` 里的 `aiBaseUrl` 换掉地址，测试用它接假服务                                                                 |
-| `src/core/ai.ts`             | 助手范围解析和日期工具：哪些笔记是日记、本周从哪天起，以及把 `@` 混选范围解析成去重的笔记路径列表。主进程和窗口都用它                                                              |
+| `src/core/ai.ts`             | 助手范围解析和日期工具：哪些笔记是日记、本周从哪天起，以及把 `@` 混选范围解析成去重的笔记路径列表。主进程和窗口都用它                                                             |
 | `src/main/syncAuth.ts`       | 注册、登录、用找回码改密码。拿到的设备令牌交给主进程保存，不进窗口                                                                                                                |
 
-| `src/preload/` | 用 `contextBridge` 暴露 `window.mote` |
+| `src/preload/` | 用 `contextBridge` 暴露 `window.mote`。拦下去 `about:` 地址的跳转 |
 | `src/renderer/src/workspace.ts` | 渲染进程的状态：当前笔记库、多标签页列表、打开的笔记和它的状态机 |
 | `src/renderer/src/NoteEditor.tsx` | CodeMirror 编辑器，把规范化文本还原成原始字节 |
 | `src/renderer/src/editor/markdown.ts` | 编辑器用的语言。用共享的解析器，只加两个编辑器才读的节点属性。回车接着写列表和引用 |
@@ -89,6 +89,7 @@
 | `tools/` | 审计笔记库、哈希对比、性能测量等命令行工具 |
 | `tests/e2e/` | Playwright 的 Electron 测试 |
 | `tests/fixtures/vaults/` | 测试笔记库 |
+| `tests/bugs/` | 每个修过的 bug 的登记和变异补丁。`tools/prove-bugs.mjs` 用它们证明每条性质测试抓得住它的 bug |
 
 以后会加的模块写在对应步骤的计划里，例如 [step-2.md](docs/plans/step-2.md)。
 
@@ -177,7 +178,7 @@
 - `mote-file://vault/<库内路径>` 只返回当前笔记库里的图片文件。它拒绝 `..` 和除 `.mote/attachments/` 外以 `.` 开头的部分、符号链接、笔记、别的主机和非 GET 请求，拒绝时不返回任何字节。见 ADR 0007、0017。
 - 内容安全策略只放开图片：`img-src` 允许 `mote-file:` 和 `https:`，不允许 `http:`。
 - `mote-file://` 的每个响应都带 `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` 和 `nosniff`。SVG 是文档，这样它即使被当成页面打开，里面的脚本也不运行。
-- 窗口只显示 mote 自己的页面。主进程拦下所有去别的地址的跳转，因为跳到的页面会拿到 `window.mote`。`window.open` 也只把白名单里的网址交给系统。
+- 窗口只显示 mote 自己的页面，因为跳到的页面会拿到 `window.mote`。主进程在 `will-navigate` 里拦下去别的地址的跳转。去 `about:` 地址不发请求，Electron 不为它发 `will-navigate`，所以 preload 在页面里拦下它。`window.open` 也只把白名单里的网址交给系统。
 - 点击链接时，主进程只把 `http`、`https` 和 `mailto` 网址交给系统。主进程是边界，所以它自己再查一遍白名单。
 - 助手只在主进程里联网。回答插入笔记时走编辑器，笔记变 dirty 后照常保存，不绕过基准哈希。
 - 提问时只发助手范围里的笔记。超过 40 万字直接拒绝，不偷偷截断。

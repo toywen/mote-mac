@@ -1,9 +1,24 @@
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import fc from 'fast-check'
 import { cp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, openVault } from './app'
 
 const fixture = 'tests/fixtures/vaults/preview'
+
+// A property in the real window tries a few inputs. Shrinking stops in time for the test's 30 s
+// limit, and a run too slow to try them all fails instead of passing on fewer.
+const runs = (
+  numRuns: number
+): { numRuns: number; interruptAfterTimeLimit: number; markInterruptAsFailure: boolean } => ({
+  numRuns,
+  interruptAfterTimeLimit: 20_000,
+  markInterruptAsFailure: true
+})
+
+// Resolves after CodeMirror has measured and drawn its cursor and selection layers.
+const frames = (): Promise<void> =>
+  new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
 
 const style = (locator: Locator, property: string): Promise<string> =>
   locator.evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property)
@@ -163,23 +178,89 @@ test('callouts, tables and task checkboxes render, and a checkbox click changes 
   }
 })
 
-test('a selection dragged across quote lines stays inside the quote', async () => {
+test('b0544d3: a selection dragged across any blocks is painted inside the text column', async () => {
   const { app, window } = await start()
   try {
     const editor = await openNote(window, '块')
-    const first = (await editor.locator('.cm-line.mote-quote').nth(0).boundingBox())!
-    const second = (await editor.locator('.cm-line.mote-quote').nth(1).boundingBox())!
-    await window.mouse.move(first.x + 60, first.y + first.height / 2)
-    await window.mouse.down()
-    await window.mouse.move(second.x + 90, second.y + second.height / 2, { steps: 5 })
-    await window.mouse.up()
-    const drawn = window.locator('.cm-selectionBackground')
-    await expect(drawn).toHaveCount(2)
-    for (const piece of await drawn.all()) {
-      const box = (await piece.boundingBox())!
-      expect(box.x).toBeGreaterThanOrEqual(first.x)
-      expect(box.x + box.width).toBeLessThanOrEqual(first.x + first.width)
-    }
+    await editor.click()
+    const word = fc.string({
+      unit: fc.constantFrom(...'引用正文选区abc'),
+      minLength: 1,
+      maxLength: 12
+    })
+    const text = fc.array(word, { minLength: 1, maxLength: 5 }).map((words) => words.join(' '))
+    const lines = fc.array(text, { minLength: 1, maxLength: 3 })
+    const block = fc.oneof(
+      text,
+      text.map((words) => `## ${words}`),
+      fc
+        .tuple(fc.constantFrom('> ', '> > '), lines)
+        .map(([mark, lines]) => lines.map((line) => mark + line).join('\n')),
+      lines.map((lines) => ['> [!note] 标注', ...lines.map((line) => `> ${line}`)].join('\n')),
+      fc
+        .tuple(fc.constantFrom('- ', '1. ', '> - '), lines)
+        .map(([mark, lines]) => lines.map((line) => mark + line).join('\n')),
+      lines.map((lines) => ['```', ...lines, '```'].join('\n'))
+    )
+    const note = fc.array(block, { minLength: 1, maxLength: 5 })
+    await fc.assert(
+      fc.asyncProperty(note, fc.nat(), fc.nat(), fc.boolean(), async (note, from, to, reading) => {
+        await window.keyboard.press('Meta+A')
+        await window.keyboard.insertText(note.join('\n\n'))
+        await window.evaluate(frames)
+        if (reading) {
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'false')
+        }
+        // The middle of every character the reader sees in the editor's viewport.
+        const points = await editor.evaluate((content) => {
+          const view = content.parentElement!.getBoundingClientRect()
+          const points: { x: number; y: number }[] = []
+          const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const widget = node.parentElement?.closest('[contenteditable="false"]')
+            if (widget && widget !== content) continue
+            for (let at = 0; at < (node as Text).length; at++) {
+              const range = document.createRange()
+              range.setStart(node, at)
+              range.setEnd(node, at + 1)
+              const box = range.getClientRects()[0]
+              if (box?.width && box.top >= view.top && box.bottom <= view.bottom)
+                points.push({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
+            }
+          }
+          return points
+        })
+        if (!points.length) throw new Error(`no text on screen: ${await editor.innerText()}`)
+        const start = points[from % points.length]
+        const end = points[to % points.length]
+        await window.mouse.move(start.x, start.y)
+        await window.mouse.down()
+        await window.mouse.move(end.x, end.y, { steps: 5 })
+        await window.mouse.up()
+        await window.evaluate(frames)
+        const seen = await editor.evaluate((content) => {
+          const lines = [...content.querySelectorAll(':scope > .cm-line')].map((line) =>
+            line.getBoundingClientRect()
+          )
+          const pieces = [...document.querySelectorAll('.cm-selectionBackground')]
+          return {
+            left: Math.min(...lines.map((line) => line.left)),
+            right: Math.max(...lines.map((line) => line.right)),
+            pieces: pieces.map((piece) => piece.getBoundingClientRect().toJSON() as DOMRect)
+          }
+        })
+        if (reading) {
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'true')
+        }
+        for (const piece of seen.pieces) {
+          expect(piece.left).toBeGreaterThanOrEqual(seen.left - 0.5)
+          expect(piece.right).toBeLessThanOrEqual(seen.right + 0.5)
+        }
+      }),
+      runs(20)
+    )
   } finally {
     await app.close()
   }

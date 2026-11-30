@@ -1,9 +1,30 @@
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import fc from 'fast-check'
 import { cp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, openVault } from './app'
 
 const fixture = 'tests/fixtures/vaults/preview'
+
+// A property in the real window tries a few inputs. Shrinking stops in time for the test's 30 s
+// limit, and a run too slow to try them all fails instead of passing on fewer.
+const runs = (
+  numRuns: number
+): { numRuns: number; interruptAfterTimeLimit: number; markInterruptAsFailure: boolean } => ({
+  numRuns,
+  interruptAfterTimeLimit: 20_000,
+  markInterruptAsFailure: true
+})
+
+// Resolves after CodeMirror has measured and drawn its cursor and selection layers.
+const frames = (): Promise<void> =>
+  new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+
+const words = fc.string({
+  unit: fc.constantFrom(...'标题正文生活笔记abcXYZ'),
+  minLength: 1,
+  maxLength: 8
+})
 
 const lineOf = (editor: Locator, text: string): Locator =>
   editor.locator('.cm-line').filter({ hasText: text })
@@ -55,23 +76,59 @@ test('cursor height scales with heading font size', async () => {
   }
 })
 
-test('cursor on an empty line after a heading does not overlap the heading', async () => {
+test('03b19e5: the empty line with the cursor under a heading is one body line tall', async () => {
   const { app, window } = await start('行内')
   try {
     const editor = await openNote(window, '行内')
     await editor.click()
-    await window.keyboard.press('Meta+A')
-    await window.keyboard.type('### 生活')
-    await window.keyboard.press('Enter')
-    await expect(editor.locator('.cm-line')).toHaveCount(2)
-    const gap = (): Promise<number> =>
-      window.evaluate(() => {
-        const cursor = document.querySelector('.cm-cursor')
-        const heading = document.querySelector('.cm-line.mote-h3')
-        if (!cursor || !heading) return -1
-        return cursor.getBoundingClientRect().top - heading.getBoundingClientRect().bottom
+    const heading = fc.oneof(
+      fc
+        .tuple(fc.integer({ min: 1, max: 6 }), words)
+        .map(([level, text]) => `${'#'.repeat(level)} ${text}`),
+      fc
+        .tuple(words, fc.constantFrom('=', '-'), fc.integer({ min: 2, max: 6 }))
+        .map(([text, mark, length]) => `${text}\n${mark.repeat(length)}`)
+    )
+    const note = fc
+      .record({
+        before: fc.option(words, { nil: '' }),
+        heading,
+        empty: fc.integer({ min: 1, max: 4 }),
+        after: fc.option(words, { nil: '' })
       })
-    await expect.poll(gap).toBeGreaterThanOrEqual(0)
+      .chain((note) => fc.record({ note: fc.constant(note), at: fc.nat(note.empty - 1) }))
+    await fc.assert(
+      fc.asyncProperty(note, async ({ note: { before, heading, empty, after }, at }) => {
+        // The cursor ends where the second insert ends: at the start of empty line `at`.
+        await window.keyboard.press('Meta+A')
+        await window.keyboard.insertText(`${'\n'.repeat(empty - at)}${after}`)
+        await window.keyboard.press('Meta+ArrowUp')
+        await window.keyboard.insertText(
+          `${before && `${before}\n\n`}${heading}\n${'\n'.repeat(at)}`
+        )
+        await window.evaluate(frames)
+        const seen = await window.evaluate(() => {
+          const box = (selector: string): DOMRect | undefined =>
+            document.querySelector(selector)?.getBoundingClientRect()
+          const content = document.querySelector('.cm-content')!
+          return {
+            body: Number.parseFloat(getComputedStyle(content).lineHeight),
+            line: box('.cm-line.cm-activeLine'),
+            caret: box('.cm-cursor-primary'),
+            heading: [...document.querySelectorAll('.cm-line.mote-h')]
+              .at(-1)
+              ?.getBoundingClientRect()
+          }
+        })
+        const { body, line, caret } = seen
+        if (!line || !caret || !seen.heading) throw new Error(`missing ${JSON.stringify(seen)}`)
+        expect(line.height).toBeCloseTo(body, 0)
+        expect(caret.top).toBeGreaterThanOrEqual(seen.heading.bottom)
+        expect(caret.top).toBeGreaterThanOrEqual(line.top - 0.5)
+        expect(caret.bottom).toBeLessThanOrEqual(line.bottom + 0.5)
+      }),
+      runs(25)
+    )
   } finally {
     await app.close()
   }
@@ -312,6 +369,167 @@ test('Cmd+Shift+K cycles the body font through kai, song and hei', async () => {
         .poll(() => window.evaluate(() => document.documentElement.dataset.font))
         .toBe(font)
     }
+  } finally {
+    await app.close()
+  }
+})
+
+// A note of diagrams, each with a few text lines under it, and maybe lines above the first.
+// Every text line is unique, and every diagram is new to mote, so it is drawn afresh.
+let drawings = 0
+const diagram = fc.oneof(
+  {
+    weight: 4,
+    arbitrary: fc.tuple(
+      fc.constantFrom('LR', 'TD'),
+      fc.array(words, { minLength: 1, maxLength: 4 })
+    )
+  },
+  // A diagram mermaid cannot draw shows its message and its code instead.
+  { weight: 1, arbitrary: fc.constant(['LR', []] as [string, string[]]) }
+)
+const diagramNote = fc.record({
+  above: fc.nat(1),
+  sections: fc.array(fc.record({ diagram, lines: fc.integer({ min: 1, max: 3 }) }), {
+    minLength: 1,
+    maxLength: 4
+  })
+})
+type DiagramNote = { above: number; sections: { diagram: [string, string[]]; lines: number }[] }
+
+// The note's Markdown and its text lines. Drawn again, the same input is new to mote.
+function diagrams({ above, sections }: DiagramNote): { text: string; lines: string[] } {
+  const lines: string[] = []
+  const line = (): string => {
+    lines.push(`第${lines.length + 1}行`)
+    return lines[lines.length - 1]
+  }
+  const blocks = Array.from({ length: above }, line)
+  for (const { diagram, lines: count } of sections) {
+    const [direction, labels] = diagram
+    const nodes = labels.length
+      ? labels.map((label, i) => (i ? `  n${i - 1} --> n${i}[${label}]` : `  n0[${label}]`))
+      : ['  A -->']
+    blocks.push(
+      ['```mermaid', `graph ${direction}`, `  %% ${++drawings}`, ...nodes, '```'].join('\n')
+    )
+    blocks.push(...Array.from({ length: count }, line))
+  }
+  return { text: blocks.join('\n\n'), lines }
+}
+
+// Clicks a text line that is on screen, at a fraction of its text's width, and returns the
+// text of the line the cursor went to and of the line that was clicked.
+async function clickLine(
+  window: Page,
+  lines: string[],
+  which: number,
+  at: number
+): Promise<{ clicked: string; cursor: string }> {
+  const point = await window.evaluate(
+    ({ lines, which, at }) => {
+      const view = document.querySelector('.editor-content .cm-scroller')!.getBoundingClientRect()
+      const shown = [...document.querySelectorAll('.editor-content .cm-content > .cm-line')]
+        .filter((line) => lines.includes(line.textContent ?? ''))
+        .map((line) => {
+          const range = document.createRange()
+          range.selectNodeContents(line)
+          return { text: line.textContent!, box: range.getBoundingClientRect() }
+        })
+        .filter(({ box }) => box.top >= view.top && box.bottom <= view.bottom)
+      const { text, box } = shown[which % shown.length]
+      return { text, x: box.left + (at / 100) * box.width, y: box.top + box.height / 2 }
+    },
+    { lines, which, at }
+  )
+  await window.mouse.click(point.x, point.y)
+  await window.evaluate(frames)
+  const cursor = await window.evaluate(
+    () => document.querySelector('.editor-content .cm-activeLine')?.textContent ?? ''
+  )
+  return { clicked: point.text, cursor }
+}
+
+test('614bafc: a click on any line of a note with diagrams puts the cursor on that line', async () => {
+  const { app, window } = await start('行内')
+  try {
+    const editor = await openNote(window, '行内')
+    await editor.click()
+    await fc.assert(
+      fc.asyncProperty(
+        diagramNote,
+        fc.nat(),
+        fc.integer({ min: 0, max: 99 }),
+        async (note, which, at) => {
+          const { text, lines } = diagrams(note)
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(text)
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'false')
+          await expect(editor.locator('.mote-mermaid')).toHaveCount(note.sections.length)
+          await expect(editor.locator('.mote-mermaid-pending')).toHaveCount(0)
+          await window.evaluate(frames)
+          const { clicked, cursor } = await clickLine(window, lines, which, at)
+          await window.keyboard.press('Meta+E')
+          await expect(editor).toHaveAttribute('contenteditable', 'true')
+          expect(cursor).toBe(clicked)
+        }
+      ),
+      runs(15)
+    )
+  } finally {
+    await app.close()
+  }
+})
+
+test('after the scheme changes, even while diagrams draw, a click on any line puts the cursor on that line', async () => {
+  const { app, window } = await start('行内')
+  try {
+    const editor = await openNote(window, '行内')
+    await editor.click()
+    const scheme = async (source: 'light' | 'dark'): Promise<void> => {
+      await app.evaluate(({ nativeTheme }, source) => {
+        nativeTheme.themeSource = source
+      }, source)
+      await expect
+        .poll(() => window.evaluate(() => document.documentElement.dataset.theme))
+        .toBe(source)
+    }
+    const drawn = async (count: number): Promise<void> => {
+      await expect(editor.locator('.mote-mermaid')).toHaveCount(count)
+      await expect(editor.locator('.mote-mermaid-pending')).toHaveCount(0)
+    }
+    // Back to light while the dark drawings are still coming, or once they have all come.
+    const settled = fc.oneof({ weight: 3, arbitrary: fc.constant(false) }, fc.constant(true))
+    await fc.assert(
+      fc.asyncProperty(
+        diagramNote,
+        settled,
+        fc.nat(),
+        fc.integer({ min: 0, max: 99 }),
+        async (note, settled, which, at) => {
+          const { text, lines } = diagrams(note)
+          // mote has the light drawings before the note opens in the dark.
+          await scheme('light')
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(text)
+          await drawn(note.sections.length)
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText('空')
+          await scheme('dark')
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(text)
+          await window.evaluate(frames)
+          if (settled) await drawn(note.sections.length)
+          await scheme('light')
+          await drawn(note.sections.length)
+          await window.evaluate(frames)
+          const { clicked, cursor } = await clickLine(window, lines, which, at)
+          expect(cursor).toBe(clicked)
+        }
+      ),
+      runs(8)
+    )
   } finally {
     await app.close()
   }

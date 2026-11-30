@@ -1,0 +1,47 @@
+diff --git a/src/renderer/src/editor/embeds.ts b/src/renderer/src/editor/embeds.ts
+index 4835f33..09df3d1 100644
+--- a/src/renderer/src/editor/embeds.ts
++++ b/src/renderer/src/editor/embeds.ts
+@@ -96,7 +96,8 @@ class Embed {
+     })
+   }
+ 
+-  // Read only, with no history and no keys.
++  // Read only, with no history and no keys. A press inside never moves focus or the selection,
++  // so the note around the embed keeps both; a link still follows on the click.
+   private extensions(): Extension {
+     const { shown, chain } = this.widget
+     return [
+@@ -107,7 +108,13 @@ class Embed {
+       editorLocked.of(true),
+       EditorView.editable.of(false),
+       EditorState.readOnly.of(true),
+-      EditorView.contentAttributes.of({ 'aria-label': noteName(shown.path) })
++      EditorView.contentAttributes.of({ 'aria-label': noteName(shown.path) }),
++      EditorView.domEventHandlers({
++        mousedown: (event) => {
++          event.preventDefault()
++          return true
++        }
++      })
+     ]
+   }
+ 
+@@ -180,17 +187,6 @@ class EmbedWidget extends WidgetType {
+     )
+     const content = document.createElement('div')
+     content.className = 'mote-embed-content'
+-    // A press inside never moves the focus or the selection, so the note around the embed keeps
+-    // both; a link still follows on the click. The guard listens before the nested view, because
+-    // CodeMirror gives the view no press on a widget that ignores events, such as a table or a
+-    // list marker. A video keeps its controls.
+-    content.addEventListener(
+-      'mousedown',
+-      (event) => {
+-        if (!(event.target instanceof HTMLMediaElement)) event.preventDefault()
+-      },
+-      true
+-    )
+     box.append(title, content)
+     embeds.set(box, new Embed(this, content, view))
+     return box

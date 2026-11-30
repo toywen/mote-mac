@@ -1,0 +1,83 @@
+diff --git a/src/renderer/src/editor/complete.ts b/src/renderer/src/editor/complete.ts
+index 483fc53..c1b0940 100644
+--- a/src/renderer/src/editor/complete.ts
++++ b/src/renderer/src/editor/complete.ts
+@@ -1,14 +1,12 @@
+ import {
+   autocompletion,
+-  completionStatus,
+   pickedCompletion,
+   type Completion,
+   type CompletionContext,
+   type CompletionResult
+ } from '@codemirror/autocomplete'
+ import { syntaxTree } from '@codemirror/language'
+-import { EditorState, Facet, Prec, type Extension } from '@codemirror/state'
+-import { keymap, type EditorView } from '@codemirror/view'
++import { EditorState, Facet, type Extension } from '@codemirror/state'
+ import type { SyntaxNode } from '@lezer/common'
+ import type { VaultPath } from '../../../core/ipc'
+ import { linkText, type LinkFormat } from '../../../core/linkText'
+@@ -44,17 +42,14 @@ function linkQuery(state: EditorState, pos: number): string | null {
+   return query
+ }
+ 
+-type Row = Completion & {
+-  matched: number[]
+-  apply: (view: EditorView, row: Completion, from: number, to: number) => void
+-}
++type Row = Completion & { matched: number[] }
+ 
+ // Rows come from quick open's matcher, in its order. The library's own filtering stays off.
+ // Picking a row replaces the [[ and the query, and whatever Obsidian replaces after the cursor.
+-function linkRows(state: EditorState, pos: number): { from: number; options: Row[] } | null {
+-  const vault = state.facet(completeContext)
+-  const links = state.facet(linkContext)
+-  const query = linkQuery(state, pos)
++function linkSource(context: CompletionContext): CompletionResult | null {
++  const vault = context.state.facet(completeContext)
++  const links = context.state.facet(linkContext)
++  const query = linkQuery(context.state, context.pos)
+   if (!vault || !links || query === null) return null
+   const options = suggest(vault.notes, vault.recent, query).map(({ path, label, match }): Row => {
+     const name = label.lastIndexOf('/') + 1
+@@ -77,30 +72,18 @@ function linkRows(state: EditorState, pos: number): { from: number; options: Row
+       }
+     }
+   })
+-  return { from: pos - query.length, options }
+-}
+-
+-function linkSource(context: CompletionContext): CompletionResult | null {
+-  const rows = linkRows(context.state, context.pos)
+-  return rows && { ...rows, filter: false, getMatch: (row) => (row as Row).matched }
+-}
+-
+-// The library fills the list a task after each key, and until then its own Enter does nothing.
+-// Enter in that gap picks the first row the list is about to show.
+-function pickPending(view: EditorView): boolean {
+-  const { state } = view
+-  const { head, empty } = state.selection.main
+-  if (!empty || state.readOnly || view.composing || completionStatus(state) !== 'pending')
+-    return false
+-  const rows = linkRows(state, head)
+-  const first = rows?.options[0]
+-  if (!rows || !first) return false
+-  first.apply(view, first, rows.from, head)
+-  return true
++  return {
++    from: context.pos - query.length,
++    options,
++    filter: false,
++    getMatch: (row) => (row as Row).matched
++  }
+ }
+ 
+ export const linkCompletion: Extension = [
+-  Prec.highest(keymap.of([{ key: 'Enter', run: pickPending }])),
++  // CodeMirror waits 100 ms after a key before it asks for rows, and ignores Enter for 75 ms
++  // after the list opens. Enter in either gap would break the line instead of picking the note.
++  // Obsidian's [[ list has no such gaps, and here the rows cost about a millisecond.
+   autocompletion({
+     override: [linkSource],
+     icons: false,

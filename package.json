@@ -22,7 +22,8 @@
     "build:dmg:all": "npm run build && electron-builder --mac dmg --arm64 --x64 --universal",
     "build:release": "npm run build && electron-builder --mac dmg zip --arm64 --x64 --universal",
     "test": "vitest run && node tools/compare-links.mjs tests/fixtures/vaults/links && node tools/check-docs.mjs",
-    "test:e2e": "electron-vite build && playwright test"
+    "test:e2e": "electron-vite build && playwright test",
+    "test:bugs": "node tools/prove-bugs.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -60,6 +61,8 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.7",
+    "fast-check": "^4.11.0",
+    "happy-dom": "^21.0.4",
     "prettier": "^3.9.10",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

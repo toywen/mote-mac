@@ -33,6 +33,7 @@ Read `docs/features.md` and `ARCHITECTURE.md` before changing scope or architect
 - `npm test` runs `tools/check-docs.mjs`. It fails when a done row in `docs/features.md` cites no existing test or verify-mote feature, when a row id repeats, or when `ARCHITECTURE.md`'s module table repeats a row or names a missing path. Its error says the fix.
 - When scope changes, edit `docs/features.md` and record the reason and date in the notes column.
 - When a change makes a new architecture decision, add an ADR. When an ADR gets implemented, change its status line.
+- A bug fix comes with a fast-check property test that fails without the fix. Register the fix in `tests/bugs/bugs.json` with a mutant patch, as `tests/bugs/README.md` says. `npm run test:bugs` fails on a fix commit that is not registered.
 
 ## Commands
 
@@ -42,6 +43,7 @@ npm run typecheck    # tsc for the node side (main, preload) and the web side (r
 npm run lint         # eslint + prettier
 npm test             # Vitest, compare-links on the links fixture vault, then tools/check-docs.mjs
 npm run test:e2e     # build, then run the Playwright Electron tests in tests/e2e
+npm run test:bugs    # prove each fixed bug's property test fails with the bug put back; see tests/bugs/README.md
 npx playwright test -g "three panes"   # one e2e test by name; run `npx electron-vite build` first
 npm run build:mac    # unsigned local .app in dist/
 

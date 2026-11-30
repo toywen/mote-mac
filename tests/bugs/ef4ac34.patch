@@ -1,0 +1,22 @@
+diff --git a/src/renderer/src/editor/embeds.ts b/src/renderer/src/editor/embeds.ts
+index 4835f33..b8d74f9 100644
+--- a/src/renderer/src/editor/embeds.ts
++++ b/src/renderer/src/editor/embeds.ts
+@@ -180,17 +180,6 @@ class EmbedWidget extends WidgetType {
+     )
+     const content = document.createElement('div')
+     content.className = 'mote-embed-content'
+-    // A press inside never moves the focus or the selection, so the note around the embed keeps
+-    // both; a link still follows on the click. The guard listens before the nested view, because
+-    // CodeMirror gives the view no press on a widget that ignores events, such as a table or a
+-    // list marker. A video keeps its controls.
+-    content.addEventListener(
+-      'mousedown',
+-      (event) => {
+-        if (!(event.target instanceof HTMLMediaElement)) event.preventDefault()
+-      },
+-      true
+-    )
+     box.append(title, content)
+     embeds.set(box, new Embed(this, content, view))
+     return box

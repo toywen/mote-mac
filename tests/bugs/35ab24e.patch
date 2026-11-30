@@ -1,0 +1,14 @@
+diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
+index 04595dd..1848b35 100644
+--- a/src/renderer/src/assets/main.css
++++ b/src/renderer/src/assets/main.css
+@@ -415,8 +415,7 @@ body {
+   height: 100%;
+   overflow: hidden;
+   font-family: var(--font-hei);
+-  -webkit-app-region: drag;
+-  app-region: drag;
++  app-region: no-drag;
+ }
+ 
+ .tab-bar.is-empty {

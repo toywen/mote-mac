@@ -23,31 +23,36 @@ npx vitest run src/renderer/src/workspace.check         # just this check
 SURVEY=1 npx vitest run src/renderer/src/workspace.check   # every kind of violation, not just the first
 SURVEY=rename npx vitest run src/renderer/src/workspace.check   # scenarios whose name contains "rename"
 SETTLE=macrotask npx vitest run src/renderer/src/workspace.check   # slower, certain settling
+node tools/prove-bugs.mjs 6508f41 --runs 5              # put a fixed bug back and see its scenario fail
 ```
+
+A scenario with `bug` is the property test for that fixed bug in `tests/bugs/bugs.json`. Its test title starts with the bug's id, and `tests/bugs/<id>.patch` puts the bug back.
 
 ## Files
 
-| File                                                               | What it is                                                                         |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `src/renderer/src/workspace.check.ts`                              | The fake main, the editor-view stand-in, the properties, the search, the scenarios |
-| `src/renderer/src/workspace.check.{rename,external,other}.test.ts` | One group of scenarios each, so Vitest runs them in parallel                       |
-| `tests/e2e/rename.spec.ts`                                         | The same rename bugs in real Electron                                              |
+| File                                                               | What it is                                                                                               |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `src/renderer/src/workspace.check.ts`                              | The fake main, the editor-view stand-in, the properties, the search, the scenarios                       |
+| `src/renderer/src/workspace.check.{rename,external,other}.test.ts` | One group of scenarios each, so Vitest runs them in parallel                                             |
+| `tests/e2e/rename.spec.ts`                                         | The same rename bugs in real Electron                                                                    |
+| `src/renderer/src/App.rename.test.ts`                              | The real `App` and `NoteEditor` in happy-dom, so the editor-view stand-in has a check of its own         |
+| `src/renderer/src/workspace.autosave.test.ts`                      | When the two autosave timers start a save, on a fake clock. The check lets either timer fire at any step |
 
 ## Coverage
 
 Synced at commit `90bcc67`. After that commit, any change to these files needs a fresh look at the check.
 
-| Code                                                                                                                                                                                              | How the check models it                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `Workspace` in `workspace.ts`: `edit`, `scheduleSave`, `save`, `flush`, `write`, `refresh`, `onChange`, `move`, `load`, `show`, `useDisk`, `receiveConflict`, `rename`, `connect`'s close handler | Runs as is                                                                                                     |
-| The two autosave timers (150 ms, 800 ms)                                                                                                                                                          | `window.setTimeout` records them. Either one may fire at any step                                              |
-| `Vault.run` in `vault.ts`                                                                                                                                                                         | One FIFO queue that takes `writeNote`, `renameOrMove` and the watcher's `refresh`                              |
-| `Vault.writeNote`                                                                                                                                                                                 | Hash compare, `ownWrites`, `{ok:false, disk:null}` for a missing file. Its stat-race branch is left out        |
-| `Vault.renameOrMove`                                                                                                                                                                              | Moves files and `ownWrites` and sends `renamed`. Folders are covered. Link rewriting is left out               |
-| `Vault.refresh` and `schedule`                                                                                                                                                                    | The watcher may queue a refresh at any step. The refresh filters mote's own writes by hash                     |
-| `Vault.readNote`                                                                                                                                                                                  | Runs outside the queue and may answer in any order                                                             |
-| IPC                                                                                                                                                                                               | One ordered channel from main to the renderer. Replies and vault changes keep their order                      |
-| `NoteEditor` and `App`                                                                                                                                                                            | `key={doc.session}` makes a new view. The `[source]` effect copies text in. Listeners read the path from a ref |
+| Code                                                                                                                                                                                              | How the check models it                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Workspace` in `workspace.ts`: `edit`, `scheduleSave`, `save`, `flush`, `write`, `refresh`, `onChange`, `move`, `load`, `show`, `useDisk`, `receiveConflict`, `rename`, `connect`'s close handler | Runs as is                                                                                                                                                |
+| The two autosave timers (150 ms, 800 ms)                                                                                                                                                          | `window.setTimeout` records them. Either one may fire at any step                                                                                         |
+| `Vault.run` in `vault.ts`                                                                                                                                                                         | One FIFO queue that takes `writeNote`, `renameOrMove` and the watcher's `refresh`                                                                         |
+| `Vault.writeNote`                                                                                                                                                                                 | Hash compare, `ownWrites`, `{ok:false, disk:null}` for a missing file. Its stat-race branch is left out                                                   |
+| `Vault.renameOrMove`                                                                                                                                                                              | Moves files and `ownWrites` and sends `renamed`. Folders are covered. Link rewriting is left out                                                          |
+| `Vault.refresh` and `schedule`                                                                                                                                                                    | The watcher may queue a refresh at any step. The refresh filters mote's own writes by hash                                                                |
+| `Vault.readNote`                                                                                                                                                                                  | Runs outside the queue and may answer in any order                                                                                                        |
+| IPC                                                                                                                                                                                               | One ordered channel from main to the renderer. Replies and vault changes keep their order                                                                 |
+| `NoteEditor` and `App`                                                                                                                                                                            | `key={doc.session}` makes a new view. The `[source]` effect copies text in. Listeners read the path from a ref. `App.rename.test.ts` checks the real ones |
 
 Bounds: 1 or 2 notes, 2 or 3 keystrokes, 1 external write, 1 rename, at most 1 failed write. The largest scenario has about 27,000 states.
 
@@ -82,12 +87,15 @@ The error `the check cannot tell which Workspace method called main` is a fault 
 
 ## Breaks it has caught
 
-| Break                                                                | Scenario that failed                                           | Property                                       |
-| -------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------- |
-| The code at `cc06283`, before the fix                                | Rename scenarios, external write, switch and close, disk error | Stuck note, lost typing, editor shows old text |
-| 6508f41 reverted: `load` keeps `this.state.selection`                | open a note again after a link put the cursor in it            | Old selection reused                           |
-| `write` ties the reply to the path again, no resend                  | All three rename scenarios                                     | Stuck in saving                                |
-| `refresh` takes the disk hash for a dirty note instead of a conflict | another program writes the note while you type                 | Blind overwrite                                |
+| Break                                                                 | Scenario that failed                                              | Property                                       |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------- |
+| The code at `cc06283`, before the fix                                 | Rename scenarios, external write, switch and close, type twice    | Stuck note, lost typing, editor shows old text |
+| `6508f41.patch`: `load` keeps `this.state.selection`                  | open a note again after a link put the cursor in it               | Old selection reused                           |
+| `e29070e-saving.patch`: `write` ties the reply to the path, no resend | All three rename scenarios                                        | Stuck in saving                                |
+| `e29070e-dropped.patch`: `save` returns the running save              | Every scenario but the reopen one                                 | Stuck dirty                                    |
+| `e29070e-editor.patch`: `NoteEditor` keyed and rebuilt by path        | None: the stand-in is a copy of `App`. `App.rename.test.ts` fails | Editor shows old text                          |
+| `50640a4.patch`: one 750 ms timer, restarted on each keystroke        | None: the check has no clock. `workspace.autosave.test.ts` fails  | Save starts too late                           |
+| `refresh` takes the disk hash for a dirty note instead of a conflict  | another program writes the note while you type                    | Blind overwrite                                |
 
 The e2e test `tests/e2e/rename.spec.ts` failed on the `cc06283` build in real Electron. The renamed note kept `原文`, and the text typed during the rename never reached the disk. Both tests pass after `e29070e`.
 

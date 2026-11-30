@@ -96,8 +96,7 @@ class Embed {
     })
   }
 
-  // Read only, with no history and no keys. A press inside never moves focus or the selection,
-  // so the note around the embed keeps both; a link still follows on the click.
+  // Read only, with no history and no keys.
   private extensions(): Extension {
     const { shown, chain } = this.widget
     return [
@@ -108,13 +107,7 @@ class Embed {
       editorLocked.of(true),
       EditorView.editable.of(false),
       EditorState.readOnly.of(true),
-      EditorView.contentAttributes.of({ 'aria-label': noteName(shown.path) }),
-      EditorView.domEventHandlers({
-        mousedown: (event) => {
-          event.preventDefault()
-          return true
-        }
-      })
+      EditorView.contentAttributes.of({ 'aria-label': noteName(shown.path) })
     ]
   }
 
@@ -187,6 +180,17 @@ class EmbedWidget extends WidgetType {
     )
     const content = document.createElement('div')
     content.className = 'mote-embed-content'
+    // A press inside never moves the focus or the selection, so the note around the embed keeps
+    // both; a link still follows on the click. The guard listens before the nested view, because
+    // CodeMirror gives the view no press on a widget that ignores events, such as a table or a
+    // list marker. A video keeps its controls.
+    content.addEventListener(
+      'mousedown',
+      (event) => {
+        if (!(event.target instanceof HTMLMediaElement)) event.preventDefault()
+      },
+      true
+    )
     box.append(title, content)
     embeds.set(box, new Embed(this, content, view))
     return box
