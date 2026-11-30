@@ -1,0 +1,54 @@
+diff --git a/src/renderer/src/editor/callouts.css b/src/renderer/src/editor/callouts.css
+index 43ffb4a..e05556f 100644
+--- a/src/renderer/src/editor/callouts.css
++++ b/src/renderer/src/editor/callouts.css
+@@ -2,7 +2,7 @@
+    kinds apart. The editor's own rules use two classes, so these use three. */
+ 
+ .cm-content .cm-line.mote-callout {
+-  --mote-inset: 14px;
++  padding-left: 14px;
+   border-left: 2px solid var(--accent);
+   background: color-mix(in srgb, var(--text) 3%, transparent);
+   padding-right: 14px;
+@@ -21,7 +21,7 @@
+ 
+ /* A plain quote inside a callout keeps the callout's border and draws its own bar inside. */
+ .cm-content .cm-line.mote-callout.mote-quote {
+-  --mote-inset: 28px;
++  padding-left: 28px;
+   background:
+     linear-gradient(var(--quote), var(--quote)) 14px 0 / 2px 100% no-repeat,
+     color-mix(in srgb, var(--text) 3%, transparent);
+diff --git a/src/renderer/src/editor/preview.css b/src/renderer/src/editor/preview.css
+index e23a764..b5418a2 100644
+--- a/src/renderer/src/editor/preview.css
++++ b/src/renderer/src/editor/preview.css
+@@ -149,6 +149,7 @@
+ .cm-content .cm-line.mote-list {
+   --mote-list-step: 1.4em;
+   --mote-list-indent: calc(var(--mote-list-depth) * var(--mote-list-step));
++  padding-left: calc(6px + var(--mote-list-indent));
+   text-indent: calc(-1 * var(--mote-list-indent));
+ }
+ .mote-list-prefix,
+@@ -205,7 +206,7 @@
+ 
+ /* A quote is one thin rule and quieter ink, in Kai as printed books set quotations. */
+ .cm-content .cm-line.mote-quote {
+-  --mote-inset: 1.1em;
++  padding-left: 1.1em;
+   border-left: 2px solid var(--quote);
+   color: var(--muted);
+   font-family: var(--font-quote);
+@@ -244,10 +245,3 @@
+ .cm-content .cm-line.mote-codeblock.mote-properties {
+   color: var(--muted);
+ }
+-
+-/* The one left padding for list, quote and callout lines: the block's inset plus the list's
+-   indent, so a list inside a quote or callout hangs inside its border. It comes after the code
+-   block's rule, so a code block inside a quote keeps the quote's inset. */
+-.cm-content .cm-line:is(.mote-list, .mote-quote, .mote-callout) {
+-  padding-left: calc(var(--mote-inset, 6px) + var(--mote-list-indent, 0px));
+-}

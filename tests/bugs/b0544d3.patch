@@ -1,0 +1,42 @@
+diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
+index 04595dd..eb34145 100644
+--- a/src/renderer/src/assets/main.css
++++ b/src/renderer/src/assets/main.css
+@@ -1330,20 +1330,17 @@ svg.lucide {
+   background-color: transparent;
+   box-shadow: none;
+ }
+-/* The side gutters are the scroller's padding. CodeMirror measures a drawn selection from the
+-   content's own edge, so side padding on the content would let the selection spill past the lines. */
+ .editor-content .cm-scroller {
+   font-family: var(--font-text);
+   overflow-y: auto;
+   overflow-x: hidden;
+-  padding: 0 48px;
+ }
+ /* 72 characters of Latin text, about 36 Chinese characters a line. */
+ .editor-content .cm-content {
+-  max-width: 72ch;
++  max-width: calc(72ch + 96px);
+   box-sizing: border-box;
+   margin: 0 auto;
+-  padding: 24px 0 140px;
++  padding: 24px 48px 140px;
+   font-size: var(--text-size);
+   line-height: 1.75;
+   font-variant-numeric: lining-nums;
+diff --git a/src/renderer/src/editor/embeds.css b/src/renderer/src/editor/embeds.css
+index 9e8b483..1116f2a 100644
+--- a/src/renderer/src/editor/embeds.css
++++ b/src/renderer/src/editor/embeds.css
+@@ -28,10 +28,6 @@
+   background: transparent;
+ }
+ 
+-.editor-content .mote-embed-content .cm-scroller {
+-  padding: 0;
+-}
+-
+ .editor-content .mote-embed-content .cm-content {
+   max-width: none;
+   margin: 0;
