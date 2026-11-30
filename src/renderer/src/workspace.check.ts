@@ -79,6 +79,8 @@ export type Scenario = {
   actions: Action[]
   // How many writeNote calls main may fail with an error, as a disk error would.
   writeErrors?: number
+  // The fixed bug in tests/bugs/bugs.json that this scenario proves. It starts the test's title.
+  bug?: string
 }
 
 type Flight = { label: string; doc: Doc | null; tabs: VaultPath[]; selectionId: number }
@@ -783,6 +785,7 @@ export const scenarios: Scenario[] = [
   },
   {
     name: 'open a note again after a link put the cursor in it',
+    bug: '6508f41',
     notes: { 'A.md': 'a', 'C.md': 'c' },
     open: 'C.md',
     actions: [open('A.md', { from: 0, to: 1 }), open('C.md'), open('A.md')]
@@ -817,7 +820,8 @@ export function verify(names: string[]): void {
   })
   describe.skipIf(env.SURVEY)('open note save state machine, every order of events', () => {
     for (const scenario of chosen) {
-      it(scenario.name, { timeout: 60_000 }, async () => {
+      const title = scenario.bug ? `${scenario.bug}: ${scenario.name}` : scenario.name
+      it(title, { timeout: 60_000 }, async () => {
         const result = await check(scenario)
         const story = result.trace.map((line, i) => `${i + 1}. ${line}`).join('\n')
         expect(result.violation ? `${result.violation}\n${story}` : null).toBeNull()

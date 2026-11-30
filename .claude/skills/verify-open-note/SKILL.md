@@ -23,7 +23,10 @@ npx vitest run src/renderer/src/workspace.check         # just this check
 SURVEY=1 npx vitest run src/renderer/src/workspace.check   # every kind of violation, not just the first
 SURVEY=rename npx vitest run src/renderer/src/workspace.check   # scenarios whose name contains "rename"
 SETTLE=macrotask npx vitest run src/renderer/src/workspace.check   # slower, certain settling
+node tools/prove-bugs.mjs 6508f41 --runs 5              # put a fixed bug back and see its scenario fail
 ```
+
+A scenario with `bug` is the property test for that fixed bug in `tests/bugs/bugs.json`. Its test title starts with the bug's id, and `tests/bugs/<id>.patch` puts the bug back.
 
 ## Files
 
