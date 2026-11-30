@@ -1,0 +1,19 @@
+diff --git a/src/renderer/src/MenuLayer.tsx b/src/renderer/src/MenuLayer.tsx
+index eb0eccd..6c5eab5 100644
+--- a/src/renderer/src/MenuLayer.tsx
++++ b/src/renderer/src/MenuLayer.tsx
+@@ -28,13 +28,9 @@ export function MenuLayer({
+     <>
+       <div
+         className="context-menu-backdrop"
+-        onClick={(e) => {
+-          e.stopPropagation()
+-          onClose()
+-        }}
++        onClick={onClose}
+         onContextMenu={(e) => {
+           e.preventDefault()
+-          e.stopPropagation()
+           onClose()
+         }}
+       />

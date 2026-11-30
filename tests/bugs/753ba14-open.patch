@@ -1,0 +1,13 @@
+diff --git a/src/main/index.ts b/src/main/index.ts
+index dc76cd2..e4f0610 100644
+--- a/src/main/index.ts
++++ b/src/main/index.ts
+@@ -770,7 +770,7 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
+   mainWindow.on('ready-to-show', () => mainWindow.show())
+ 
+   mainWindow.webContents.setWindowOpenHandler((details) => {
+-    if (isAllowedExternal(details.url)) void shell.openExternal(details.url)
++    shell.openExternal(details.url)
+     return { action: 'deny' }
+   })
+   mainWindow.webContents.on('will-frame-navigate', (event) => {
