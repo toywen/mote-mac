@@ -80,14 +80,18 @@ function tables(view: EditorView): string[][] {
   )
 }
 
+// Note text without Markdown syntax.
 const word = fc.string({
   unit: fc.constantFrom(...'笔记段落表格abxyz'),
   minLength: 1,
   maxLength: 5
 })
 
+// What one key press types: a letter, a character, punctuation or a space.
+const key = fc.constantFrom(...'笔记打字abxyz，。 ')
+
 // A note line and, for a list item, what it shows: its bullet or number, its checkbox, its text.
-type Line = { source: string; shows?: string }
+type Line = { source: string; shows?: string; text?: string }
 
 type ListItem = { ordered: boolean; task: ' ' | 'x' | null; text: string; children: ListItem[] }
 
@@ -100,7 +104,7 @@ const listItems = (depth = 1): fc.Arbitrary<ListItem[]> =>
       text: word,
       children: depth < 3 ? listItems(depth + 1) : fc.constant([])
     }),
-    { minLength: depth === 1 ? 1 : 0, maxLength: 3 }
+    depth === 1 ? { minLength: 1, maxLength: 3 } : { maxLength: 2 }
   )
 
 // A run of ordered siblings counts from 1, so a nested list can interrupt its item's text.
@@ -114,7 +118,8 @@ function listLines(items: ListItem[], indent = ''): Line[] {
     const check = item.task === 'x' ? '☑' : item.task ? '☐' : ''
     lines.push({
       source: `${indent}${marker} ${box}${item.text}`,
-      shows: `${item.ordered ? marker : '•'}${check}${item.text}`
+      shows: `${item.ordered ? marker : '•'}${check}${item.text}`,
+      text: item.text
     })
     lines.push(...listLines(item.children, indent + ' '.repeat(marker.length + 1)))
   })
@@ -219,6 +224,50 @@ describe('live preview', () => {
         (parts, anchor, head) => {
           open(view, note(parts).doc, anchor, head)
           expect(tables(view)).toEqual(tablesIn(parts))
+        }
+      )
+    )
+  })
+
+  it('fcb60b9: bullets, numbers and checkboxes stay drawn wherever the selection is and while typing in an item', async () => {
+    const view = await editor()
+    const typing = fc.record({
+      item: fc.nat(),
+      at: fc.nat(),
+      keys: fc.array(key, { minLength: 1, maxLength: 3 })
+    })
+    fc.assert(
+      fc.property(
+        listItems(),
+        offset,
+        offset,
+        typing,
+        (items, anchor, head, { item, at, keys }) => {
+          const lines = listLines(items)
+          open(view, lines.map((line) => line.source).join('\n'), anchor, head)
+          expect(drawn(view, lines)).toEqual(wanted(lines))
+          // One key per change, as a keyboard types, anywhere in one item's text.
+          const n = item % lines.length
+          const { source, shows, text } = lines[n] as Required<Line>
+          const column = at % (text.length + 1)
+          const from = view.state.doc.line(n + 1).to - text.length + column
+          let typed = ''
+          for (const press of keys) {
+            view.dispatch({
+              changes: { from: from + typed.length, insert: press },
+              selection: { anchor: from + typed.length + press.length },
+              userEvent: 'input.type'
+            })
+            forceParsing(view, view.state.doc.length, 5000)
+            typed += press
+            const now = text.slice(0, column) + typed + text.slice(column)
+            lines[n] = {
+              source: source.slice(0, -text.length) + now,
+              shows: shows.slice(0, -text.length) + now,
+              text: now
+            }
+            expect(drawn(view, lines)).toEqual(wanted(lines))
+          }
         }
       )
     )
