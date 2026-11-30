@@ -47,7 +47,12 @@ export function VaultSwitcherPopover({
         className="vault-popover"
         role="menu"
         aria-label="笔记库菜单"
-        style={{ position: 'fixed', top: pos.top, left: pos.left }}
+        style={{
+          position: 'fixed',
+          top: pos.top,
+          left: pos.left,
+          maxHeight: `calc(100vh - ${pos.top + 8}px)`
+        }}
       >
         <div className="popover-section-title">
           <span>笔记库</span>
