@@ -18,11 +18,10 @@ export function hash(bytes: Buffer): ContentHash {
   return createHash('sha256').update(bytes).digest('hex') as ContentHash
 }
 
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
 export function noteVersion(bytes: Buffer): NoteVersion {
-  return {
-    text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
-    hash: hash(bytes)
-  }
+  return { text: utf8.decode(bytes), hash: hash(bytes) }
 }
 
 export function kind(name: string): 'note' | 'file' {
@@ -72,12 +71,11 @@ export async function scanVault(root: string): Promise<Map<VaultPath, VaultEntry
   return result
 }
 
-export async function readNoteFile(full: string): Promise<NoteVersion | null> {
+async function readNoteBytes(full: string): Promise<Buffer | null> {
   try {
     const file = await open(full, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     try {
-      const data = await file.readFile()
-      return noteVersion(data)
+      return await file.readFile()
     } finally {
       await file.close()
     }
@@ -87,17 +85,25 @@ export async function readNoteFile(full: string): Promise<NoteVersion | null> {
   }
 }
 
-export async function readNoteFiles(
+export async function readNoteFile(full: string): Promise<NoteVersion | null> {
+  const bytes = await readNoteBytes(full)
+  return bytes && noteVersion(bytes)
+}
+
+// The text of each note, without hashing it. Null for a note that is gone, unreadable or not UTF-8.
+export async function readNoteTexts(
   root: string,
   paths: VaultPath[],
   concurrency = 32
-): Promise<(NoteVersion | null)[]> {
-  const result: (NoteVersion | null)[] = new Array(paths.length)
+): Promise<(string | null)[]> {
+  const result: (string | null)[] = new Array(paths.length)
   let next = 0
   async function worker(): Promise<void> {
     while (next < paths.length) {
       const index = next++
-      result[index] = await readNoteFile(join(root, paths[index])).catch(() => null)
+      result[index] = await readNoteBytes(join(root, paths[index]))
+        .then((bytes) => bytes && utf8.decode(bytes))
+        .catch(() => null)
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, paths.length) }, worker))

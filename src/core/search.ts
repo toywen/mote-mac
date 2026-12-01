@@ -18,6 +18,11 @@ const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 const collator = new Intl.Collator(undefined, { usage: 'sort', sensitivity: 'base', numeric: true })
 const baseName = (path: string): string => fileName(path).replace(/\.[^.]*$/, '')
 
+// The order of search results: by file name as Obsidian sorts file lists, then by path.
+export const bySearchOrder = (a: VaultPath, b: VaultPath): number =>
+  collator.compare(baseName(a), baseName(b)) || (a < b ? -1 : a > b ? 1 : 0)
+
+// notes must come in bySearchOrder, as NoteIndex.entries gives them.
 export function search(
   notes: Iterable<[VaultPath, IndexedNote]>,
   query: string,
@@ -47,9 +52,6 @@ export function search(
     total += count
     found.push({ path, note, count })
   }
-  found.sort(
-    (a, b) => collator.compare(baseName(a.path), baseName(b.path)) || (a.path < b.path ? -1 : 1)
-  )
   const groups = found.slice(0, limit).map(({ path, note, count }) => ({
     path,
     count,

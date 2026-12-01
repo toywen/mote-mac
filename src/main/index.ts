@@ -501,7 +501,7 @@ ipcMain.handle(channels.aiAsk, async (event, input: AiAskInput): Promise<void> =
     const vault = currentVault(input.dir)
     const { entries, config } = vault.info()
     const notes = entries.filter((e) => e.kind === 'note').map((e) => e.path)
-    sources = vault.noteTexts(
+    sources = await vault.noteTexts(
       dailyNotesIn(notes, config.daily.folder, String(scope.from), String(scope.to))
     )
     if (!sources.length) return fail('这段时间没有日记')
@@ -515,18 +515,21 @@ ipcMain.handle(channels.aiAsk, async (event, input: AiAskInput): Promise<void> =
       }
       return item
     })
+    const tagged = new Map<string, VaultPath[]>()
+    for (const item of items)
+      if (item.kind === 'tag') tagged.set(item.tag, await vault.notesWithTag(String(item.tag)))
     const paths = resolveScopePaths({
       items,
       notes,
       dailyFolder: config.daily.folder,
-      notesWithTag: (tag) => vault.notesWithTag(String(tag))
+      notesWithTag: (tag) => tagged.get(tag) ?? []
     })
     const live = scope.openNote
       ? { path: parseVaultPath(scope.openNote.path), text: String(scope.openNote.text) }
       : null
-    sources = vault
-      .noteTexts(paths)
-      .map((s) => (live && s.path === live.path ? { path: s.path, text: live.text } : s))
+    sources = (await vault.noteTexts(paths)).map((s) =>
+      live && s.path === live.path ? { path: s.path, text: live.text } : s
+    )
     if (!sources.length) return fail('所选范围内没有笔记')
   }
   const chars = sources.reduce((sum, s) => sum + s.text.length, 0)

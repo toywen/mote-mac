@@ -1,13 +1,17 @@
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   calloutHeader,
   extractLinks,
+  extractNoteMeta,
   extractTags,
+  frontmatterLinks,
   linkTarget,
   markdownParser,
   type CalloutHeader,
   type LinkTarget
 } from './markdown.ts'
+import type { LinkRef } from './model.ts'
 import { sourceText } from './text.ts'
 
 const slice = (text: string, link: { range: { from: number; to: number } }): string =>
@@ -351,5 +355,67 @@ describe('extractTags', () => {
   it('extracts frontmatter and inline tags once each, ignoring code and headings', () => {
     const text = '---\ntags:\n  - 架构\n  - AI\n---\n# 标题\n正文 #架构 #待办 `#忽略`\n'
     expect(extractTags(text)).toEqual(['#架构', '#AI', '#待办'])
+  })
+})
+
+// extractLinks as it was before links and tags shared one walk of the tree.
+function linksBefore(text: string): LinkRef[] {
+  const links: LinkRef[] = []
+  const read = (from: number, to: number): string => text.slice(from, to)
+  markdownParser.parse(text).iterate({
+    enter(node) {
+      switch (node.name) {
+        case 'WikiLink':
+        case 'WikiEmbed':
+        case 'Link':
+        case 'Image': {
+          const target = linkTarget(node.node, read)
+          if (target?.kind === 'vault') links.push(target.ref)
+          return false
+        }
+        case 'Frontmatter':
+          links.push(...frontmatterLinks(text.slice(node.from, node.to), node.from))
+          return false
+        default:
+          return undefined
+      }
+    }
+  })
+  return links
+}
+
+// Markdown built from the pieces that hold links and tags, nested and side by side.
+const name = fc.constantFrom('a', 'B', '新', 'my note', 'x/y', '../a', '')
+const piece: fc.Arbitrary<string> = fc.letrec<{ piece: string }>((tie) => ({
+  piece: fc.oneof(
+    { depthSize: 'small', withCrossShrink: true },
+    fc.constantFrom('text ', '\n', '\n\n', '`', '[', ']', '(', ')', '!', '#', '%20', '> ', '- '),
+    name.map((n) => `[[${n}]]`),
+    name.map((n) => `![[${n}#h|alias]]`),
+    name.map((n) => `[label](${n}.md)`),
+    name.map((n) => `[label](<${n}.md#sub>)`),
+    name.map((n) => `#tag${n.length}`),
+    name.map((n) => `\`[[${n}]] #code\``),
+    fc.tuple(tie('piece'), name).map(([inner, n]) => `[${inner}](${n}.md)`),
+    fc.tuple(tie('piece'), name).map(([inner, n]) => `[![${inner}](${n}.png)](${n}.md)`)
+  )
+})).piece
+const frontmatter = fc.option(
+  fc
+    .tuple(name, fc.constantFrom('[x, Y]', 'x y', '"#z"'))
+    .map(([n, tags]) => `---\nrelated: "[[${n}]]"\ntags: ${tags}\n---\n`)
+)
+const markdown = fc
+  .tuple(frontmatter, fc.array(piece, { maxLength: 12 }))
+  .map(([head, body]) => (head ?? '') + body.join(''))
+
+describe('one walk for links and tags', () => {
+  it('finds the links the walk for links alone found, and the tags the walk for tags finds', () => {
+    fc.assert(
+      fc.property(markdown, (text) => {
+        expect(extractLinks(text)).toEqual(linksBefore(text))
+        expect(extractNoteMeta(text)).toEqual({ links: linksBefore(text), tags: extractTags(text) })
+      })
+    )
   })
 })
