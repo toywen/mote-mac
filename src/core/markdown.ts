@@ -343,32 +343,6 @@ export function frontmatterLinks(block: string, offset: number): LinkRef[] {
   return links
 }
 
-export function extractLinks(text: string): LinkRef[] {
-  const links: LinkRef[] = []
-  const read: ReadText = (from, to) => text.slice(from, to)
-  markdownParser.parse(text).iterate({
-    enter(node) {
-      switch (node.name) {
-        case 'WikiLink':
-        case 'WikiEmbed':
-        case 'Link':
-        case 'Image': {
-          const target = linkTarget(node.node, read)
-          if (target?.kind === 'vault') links.push(target.ref)
-          return false
-        }
-        case 'Frontmatter': {
-          links.push(...frontmatterLinks(text.slice(node.from, node.to), node.from))
-          return false
-        }
-        default:
-          return undefined
-      }
-    }
-  })
-  return links
-}
-
 function normalizeTag(raw: string): string | null {
   const clean = raw.trim().replace(/^#+/, '')
   if (!clean || /^\d+$/.test(clean) || /\s/.test(clean)) return null
@@ -402,27 +376,57 @@ function frontmatterTags(block: string): string[] {
   return items
 }
 
-export function extractTags(text: string): string[] {
-  const seen = new Set<string>()
+export type NoteMeta = { links: LinkRef[]; tags: string[] }
+
+// One walk of the tree collects what is wanted. A link inside a link, as an image in a link's
+// label, is no link of its own, but a tag there is a tag.
+function walk(text: string, want: { links: boolean; tags: boolean }): NoteMeta {
+  const links: LinkRef[] = []
   const tags: string[] = []
+  const seen = new Set<string>()
+  const read: ReadText = (from, to) => text.slice(from, to)
   const push = (tag: string): void => {
     const key = tag.toLowerCase()
     if (seen.has(key)) return
     seen.add(key)
     tags.push(tag)
   }
+  let linkEnd = -1
   markdownParser.parse(text).iterate({
     enter(node) {
-      if (node.name === 'Tag') {
-        push(text.slice(node.from, node.to))
-        return false
+      switch (node.name) {
+        case 'WikiLink':
+        case 'WikiEmbed':
+        case 'Link':
+        case 'Image': {
+          if (want.links && node.from >= linkEnd) {
+            linkEnd = node.to
+            const target = linkTarget(node.node, read)
+            if (target?.kind === 'vault') links.push(target.ref)
+          }
+          return want.tags ? undefined : false
+        }
+        case 'Frontmatter': {
+          const block = text.slice(node.from, node.to)
+          if (want.links) links.push(...frontmatterLinks(block, node.from))
+          if (want.tags) for (const tag of frontmatterTags(block)) push(tag)
+          return false
+        }
+        case 'Tag':
+          if (want.tags) push(text.slice(node.from, node.to))
+          return false
+        default:
+          return undefined
       }
-      if (node.name === 'Frontmatter') {
-        for (const t of frontmatterTags(text.slice(node.from, node.to))) push(t)
-        return false
-      }
-      return undefined
     }
   })
-  return tags
+  return { links, tags }
 }
+
+export const extractLinks = (text: string): LinkRef[] =>
+  walk(text, { links: true, tags: false }).links
+
+export const extractTags = (text: string): string[] => walk(text, { links: false, tags: true }).tags
+
+// The links and tags of a note from one parse.
+export const extractNoteMeta = (text: string): NoteMeta => walk(text, { links: true, tags: true })
