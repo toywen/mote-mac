@@ -2,9 +2,11 @@
 # same checks as a pull request. The jobs run at the same time, so a run takes as long as its
 # slowest job.
 #
-# A run asks for two Mac runners and no more. GitHub hands out Mac runners slowly: in the runs
-# of 2026-12-01, a run that asked for five waited 5 to 10 minutes for most of them, while one
-# or two started at once. A Mac runner has 3 cores, so a third worker on it gains little.
+# A run asks for two Mac runners and no more. GitHub is short of arm64 Mac runners: a job that
+# gets none is offered again every 5 minutes, and after 15 the run fails. In the runs of
+# 2026-12-01, a run that asked for five waited 5 to 10 minutes for most of them, while one or
+# two started at once. ci-retry.yml reruns a run that got no runner, on Intel Mac runners.
+# Each Mac job runs one e2e test at a time; playwright.config.ts says why.
 name: CI
 
 on:
@@ -49,13 +51,20 @@ jobs:
   # The unit tests stay on the Mac, where the file watcher tests get macOS file events.
   mac:
     name: ${{ matrix.shard == 1 && 'Unit tests and e2e' || 'E2E' }} (${{ matrix.shard }}/2)
-    runs-on: macos-latest
+    # Any rerun goes to an Intel Mac runner, which GitHub has to spare. An Intel runner passes
+    # the same tests.
+    runs-on: ${{ github.run_attempt == '1' && 'macos-latest' || 'macos-15-intel' }}
     timeout-minutes: 20
     strategy:
       # One failing shard should not hide the failures in the other.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        include:
+          # Only shard 1 runs the focus tests; see playwright.config.ts.
+          - shard: 1
+            e2e: --shard=1/2
+          - shard: 2
+            e2e: --shard=2/2 --project=parallel --no-deps
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -74,7 +83,7 @@ jobs:
         run: npm test
 
       - name: E2E tests
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
+        run: npm run test:e2e -- ${{ matrix.e2e }}
 
       - name: Upload Playwright report
         if: failure()
