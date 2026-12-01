@@ -250,6 +250,9 @@ describe('live preview', () => {
           const n = item % lines.length
           const { source, shows, text } = lines[n] as Required<Line>
           const column = at % (text.length + 1)
+          // A space typed before the text is indentation, not text. It moves where the item's
+          // content starts, so its children and the lines after it can become something else.
+          fc.pre(column > 0 || keys[0] !== ' ')
           const from = view.state.doc.line(n + 1).to - text.length + column
           let typed = ''
           for (const press of keys) {
