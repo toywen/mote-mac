@@ -86,6 +86,17 @@ const throughSymlink: Record<keyof Vault, DiskCall | 'takes no path to the disk'
     } finally {
       configured.close()
     }
+  },
+  addToDaily: async () => {
+    const dir = join(base, 'daily')
+    await mkdir(join(dir, '.obsidian'), { recursive: true })
+    await writeFile(join(dir, '.obsidian', 'daily-notes.json'), '{"folder":"link/days"}')
+    const configured = await makeVault(dir)
+    try {
+      return await configured.addToDaily(new Date(), null, 'x')
+    } finally {
+      configured.close()
+    }
   }
 }
 
@@ -135,7 +146,8 @@ describe('any write aimed through a symlinked folder', () => {
       'writeFile',
       'trash',
       'renameOrMove',
-      'saveAttachment'
+      'saveAttachment',
+      'addToDaily'
     ),
     // writeNote, writeFile and trash: pass the hash of the file that is there.
     overBase: fc.boolean(),
@@ -183,12 +195,20 @@ describe('any write aimed through a symlinked folder', () => {
           const target = p(`${through}/${aim.leaf}`)
           const there = pristine[[layout.target, ...aim.below, aim.leaf].filter(Boolean).join('/')]
           const baseHash = write.overBase && there ? sha(Buffer.from(there, 'hex')) : null
-          // The attachment folder comes from the vault's config, which a vault reads as it opens.
+          // The attachment folder and the daily note come from the vault's config, which a vault
+          // reads as it opens. A [bracketed] daily format names the note at the aim's leaf.
           let opened = shared!
           if (write.op === 'saveAttachment') {
             await writeFile(
               join(vaultDir, '.obsidian', 'app.json'),
               JSON.stringify({ attachmentFolderPath: write.sameFolder ? './' : through })
+            )
+            opened = await Vault.open(vaultDir, () => {})
+          }
+          if (write.op === 'addToDaily') {
+            await writeFile(
+              join(vaultDir, '.obsidian', 'daily-notes.json'),
+              JSON.stringify({ folder: through, format: `[${aim.leaf.replace(/\..*$/, '')}]` })
             )
             opened = await Vault.open(vaultDir, () => {})
           }
@@ -206,7 +226,8 @@ describe('any write aimed through a symlinked folder', () => {
                 write.sameFolder ? target : p('a.md'),
                 'new.png',
                 Buffer.from('x')
-              )
+              ),
+            addToDaily: () => opened.addToDaily(new Date(), null, 'x')
           }
           const wentThrough = await calls[write.op]().then(
             () => true,
