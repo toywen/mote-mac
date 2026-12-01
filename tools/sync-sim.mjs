@@ -479,13 +479,21 @@ scenario('50M 附件上传时，笔记的延迟仍在 3 秒内', async () => {
   await settled(A, B)
 })
 
-const { fileTimes } = await createRemote({ serverUrl, certPem, token: tokens.甲, vaultId }).listVaults()
+const { fileTimes } = await createRemote({
+  serverUrl,
+  certPem,
+  token: tokens.甲,
+  vaultId
+}).listVaults()
 const timesScenario = (name, run) =>
   scenario(name, async () => {
     if (!fileTimes) return say('  跳过：这个同步服务不存文件时间（fileTimes 不是 true）')
     await run()
   })
-const OLD = { ctime: Date.UTC(2019, 2, 3, 4, 5, 6, 789), mtime: Date.UTC(2021, 7, 8, 9, 10, 11, 12) }
+const OLD = {
+  ctime: Date.UTC(2019, 2, 3, 4, 5, 6, 789),
+  mtime: Date.UTC(2021, 7, 8, 9, 10, 11, 12)
+}
 
 timesScenario('同步-2（a）：甲建的笔记，乙拿到同样的创建时间和修改时间', async () => {
   const path = '文件时间.md'
@@ -514,52 +522,60 @@ timesScenario('同步-2（b）：甲改了笔记，乙的修改时间跟上，�
   check(b.ctime === OLD.ctime, '乙的创建时间不变')
 })
 
-timesScenario('同步-2（c）：服务端记录没有时间，两边补交后都是最早的时间，重跑不再提交', async () => {
-  const path = '补交时间.md'
-  const bytes = Buffer.from('在服务端存时间之前就同步过的笔记\n')
-  for (const d of [A, B]) await d.sync.stop()
-  // 甲很早就写了它，乙的副本是后来下载的。
-  const later = { ctime: OLD.ctime + 400 * 86_400_000, mtime: OLD.mtime + 30 * 86_400_000 }
-  await writeFile(join(A.dir, path), bytes)
-  await age(A.dir, path, OLD)
-  await writeFile(join(B.dir, path), bytes)
-  await age(B.dir, path, later)
-  // 不带时间的客户端提交了这篇笔记，所以服务端的记录没有时间。
-  const old = createRemote({ serverUrl, certPem, token: tokens.甲, vaultId })
-  await old.putBlob(sha(bytes), bytes)
-  const { seq } = await old.commit({ path, hash: sha(bytes), baseSeq: 0, deleted: false })
-  const before = await serverRecord(path)
-  say(`  补交前服务端：seq ${before.seq}，${showTimes(before)}`)
-  check(before.ctime === null && before.mtime === null, '服务端的记录没有时间')
-  say(`  补交前甲 stat：${showTimes(await timesOf(A, path))}`)
-  say(`  补交前乙 stat：${showTimes(await timesOf(B, path))}`)
-  // 乙先连上，先交上它较晚的时间；甲后连上，交上更早的。
-  const commits = () => A.counts.commits + B.counts.commits
-  const start = commits()
-  await startDevice(B)
-  await settled(B)
-  await startDevice(A)
-  await settled(A, B)
-  const after = await serverRecord(path)
-  const [a, b] = [await timesOf(A, path), await timesOf(B, path)]
-  say(`  补交后服务端：seq ${seq} → ${after.seq}，${showTimes(after)}`)
-  say(`  补交后甲 stat：${showTimes(a)}`)
-  say(`  补交后乙 stat：${showTimes(b)}`)
-  say(`  这一轮两台设备共提交 ${commits() - start} 次`)
-  check(after.hash === sha(bytes), '服务端的内容没变')
-  check(sameTimes(after, OLD), '服务端存的是两边里最早的创建时间和修改时间')
-  check(sameTimes(a, OLD) && sameTimes(b, OLD), '两边都是最早的时间')
-  check((await file(B, path)).equals(bytes) && (await file(A, path)).equals(bytes), '两边的字节没变')
-  const rerun = commits()
-  const vaultSeq = async () => (await old.listVaults()).vaults[0].seq
-  const seqBefore = await vaultSeq()
-  for (const d of [A, B]) await d.sync.stop()
-  await startDevice(A)
-  await startDevice(B)
-  await settled(A, B)
-  say(`  重跑：两台设备提交 ${commits() - rerun} 次，笔记库 seq ${seqBefore} → ${await vaultSeq()}`)
-  check(commits() === rerun && (await vaultSeq()) === seqBefore, '重跑什么也不提交')
-})
+timesScenario(
+  '同步-2（c）：服务端记录没有时间，两边补交后都是最早的时间，重跑不再提交',
+  async () => {
+    const path = '补交时间.md'
+    const bytes = Buffer.from('在服务端存时间之前就同步过的笔记\n')
+    for (const d of [A, B]) await d.sync.stop()
+    // 甲很早就写了它，乙的副本是后来下载的。
+    const later = { ctime: OLD.ctime + 400 * 86_400_000, mtime: OLD.mtime + 30 * 86_400_000 }
+    await writeFile(join(A.dir, path), bytes)
+    await age(A.dir, path, OLD)
+    await writeFile(join(B.dir, path), bytes)
+    await age(B.dir, path, later)
+    // 不带时间的客户端提交了这篇笔记，所以服务端的记录没有时间。
+    const old = createRemote({ serverUrl, certPem, token: tokens.甲, vaultId })
+    await old.putBlob(sha(bytes), bytes)
+    const { seq } = await old.commit({ path, hash: sha(bytes), baseSeq: 0, deleted: false })
+    const before = await serverRecord(path)
+    say(`  补交前服务端：seq ${before.seq}，${showTimes(before)}`)
+    check(before.ctime === null && before.mtime === null, '服务端的记录没有时间')
+    say(`  补交前甲 stat：${showTimes(await timesOf(A, path))}`)
+    say(`  补交前乙 stat：${showTimes(await timesOf(B, path))}`)
+    // 乙先连上，先交上它较晚的时间；甲后连上，交上更早的。
+    const commits = () => A.counts.commits + B.counts.commits
+    const start = commits()
+    await startDevice(B)
+    await settled(B)
+    await startDevice(A)
+    await settled(A, B)
+    const after = await serverRecord(path)
+    const [a, b] = [await timesOf(A, path), await timesOf(B, path)]
+    say(`  补交后服务端：seq ${seq} → ${after.seq}，${showTimes(after)}`)
+    say(`  补交后甲 stat：${showTimes(a)}`)
+    say(`  补交后乙 stat：${showTimes(b)}`)
+    say(`  这一轮两台设备共提交 ${commits() - start} 次`)
+    check(after.hash === sha(bytes), '服务端的内容没变')
+    check(sameTimes(after, OLD), '服务端存的是两边里最早的创建时间和修改时间')
+    check(sameTimes(a, OLD) && sameTimes(b, OLD), '两边都是最早的时间')
+    check(
+      (await file(B, path)).equals(bytes) && (await file(A, path)).equals(bytes),
+      '两边的字节没变'
+    )
+    const rerun = commits()
+    const vaultSeq = async () => (await old.listVaults()).vaults[0].seq
+    const seqBefore = await vaultSeq()
+    for (const d of [A, B]) await d.sync.stop()
+    await startDevice(A)
+    await startDevice(B)
+    await settled(A, B)
+    say(
+      `  重跑：两台设备提交 ${commits() - rerun} 次，笔记库 seq ${seqBefore} → ${await vaultSeq()}`
+    )
+    check(commits() === rerun && (await vaultSeq()) === seqBefore, '重跑什么也不提交')
+  }
+)
 
 timesScenario('同步-2（d）：两边同时改，合并后的修改时间是合并的时间', async () => {
   const path = '合并时间.md'
@@ -588,7 +604,10 @@ timesScenario('同步-2（d）：两边同时改，合并后的修改时间是�
   say(`  合并后甲 stat：${showTimes(a)}`)
   say(`  合并后乙 stat：${showTimes(b)}`)
   check(sameTimes(a, b), '两边的创建时间和修改时间相同')
-  check(a.mtime >= restartedAt && a.mtime > edited, '修改时间是合并的时间：晚于两边的改动和服务端重启')
+  check(
+    a.mtime >= restartedAt && a.mtime > edited,
+    '修改时间是合并的时间：晚于两边的改动和服务端重启'
+  )
   check(a.ctime === born.ctime, '创建时间还是甲最初的')
 })
 
