@@ -58,6 +58,11 @@ import {
 const PARSE_SLICE_MS = 4
 // How many notes a rename reads and rewrites at once.
 const REWRITE_CONCURRENCY = 16
+// New file times reach the window once the file watcher has been quiet this long, and no later
+// than the max wait while writes go on. A rename that rewrites the links in 10,000 notes then
+// sends the entries a few times, not once per batch of events.
+const TIMES_QUIET_MS = 500
+const TIMES_MAX_WAIT_MS = 5000
 
 export type RenameJournal = {
   dir: string
@@ -168,6 +173,8 @@ export class Vault {
   private readonly listeners = new Set<(change: DiskChange) => void>()
   private queue: Promise<unknown> = Promise.resolve()
   private timer?: NodeJS.Timeout
+  private timesTimer?: NodeJS.Timeout
+  private timesDue?: number
   private watcher?: FSWatcher
   private closed = false
   private rescan = false
@@ -179,7 +186,14 @@ export class Vault {
   private constructor(dir: string, config: VaultConfig, notify: (event: VaultChange) => void) {
     this.dir = dir
     this.config = config
-    this.notify = notify
+    // Entries sent for any reason carry the latest times.
+    this.notify = (event) => {
+      if (event.entries) {
+        clearTimeout(this.timesTimer)
+        this.timesTimer = this.timesDue = undefined
+      }
+      notify(event)
+    }
   }
 
   static async open(
@@ -228,6 +242,7 @@ export class Vault {
     this.closed = true
     this.watcher?.close()
     clearTimeout(this.timer)
+    clearTimeout(this.timesTimer)
     clearImmediate(this.parsing)
     this.parsedWaiters.splice(0).forEach((done) => done())
   }
@@ -398,7 +413,7 @@ export class Vault {
         this.entries.set(path, { ...before, ...times })
         timed = true
       }
-      if (timed) entries = [...this.entries.values()]
+      if (timed) this.pushTimesLater()
     }
     await this.indexNotes(
       [...paths].flatMap((path) => {
@@ -425,6 +440,22 @@ export class Vault {
       const change: DiskChange = { paths: [...new Set([...paths, ...removed])], rescan }
       for (const listener of this.listeners) listener(change)
     }
+  }
+
+  private pushTimesLater(): void {
+    clearTimeout(this.timesTimer)
+    this.timesDue ??= Date.now() + TIMES_MAX_WAIT_MS
+    const wait = Math.min(TIMES_QUIET_MS, this.timesDue - Date.now())
+    this.timesTimer = setTimeout(() => {
+      if (!this.closed) {
+        this.notify({
+          dir: this.dir,
+          entries: [...this.entries.values()],
+          changed: [],
+          removed: []
+        })
+      }
+    }, wait)
   }
 
   /** Hears every refresh of the file watcher, mote's own writes included. `notify` leaves those out. */

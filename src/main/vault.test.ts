@@ -382,13 +382,14 @@ describe('file times', () => {
     const retry = setInterval(() => {
       written = writeFile(join(root, 'b.md'), 'external')
     }, 250)
+    await next((change) => change.changed.includes(p('b.md')))
+    clearInterval(retry)
+    await written
+    // The times follow once the watcher is quiet.
     const external = await next((change) => {
       const entry = timesOf(change.entries, 'b.md') as { mtime: number } | undefined
       return Boolean(entry && entry.mtime > past)
     })
-    clearInterval(retry)
-    await written
-    expect(external.changed).toContain('b.md')
     expect(timesOf(external.entries, 'b.md')).toMatchObject({ ctime: past })
 
     expect(await vault.writeNote(p('b.md'), 'saved', sha(Buffer.from('external')))).toEqual({
@@ -408,6 +409,25 @@ describe('file times', () => {
     expect(mtime).toBeGreaterThan((timesOf(external.entries, 'b.md') as { mtime: number }).mtime)
     expect(saved.changed).not.toContain('b.md')
   })
+
+  it('reach the renderer while another program keeps writing', async () => {
+    await utimes(join(root, 'b.md'), past / 1000, past / 1000)
+    vault.close()
+    let pushed: (entries: VaultEntry[]) => void = () => {}
+    const heard = new Promise<VaultEntry[]>((done) => (pushed = done))
+    vault = await Vault.open(root, (change) => {
+      const entry = timesOf(change.entries, 'b.md') as { mtime: number } | undefined
+      if (change.entries && entry && entry.mtime > past) pushed(change.entries)
+    })
+    // The watcher is never quiet for long, so the times go out after the max wait.
+    let n = 0
+    const writer = setInterval(() => void writeFile(join(root, 'b.md'), `write ${n++}`), 100)
+    try {
+      expect(timesOf(await heard, 'b.md')).toMatchObject({ ctime: past })
+    } finally {
+      clearInterval(writer)
+    }
+  }, 15_000)
 })
 
 describe('what the sync module uses', () => {
