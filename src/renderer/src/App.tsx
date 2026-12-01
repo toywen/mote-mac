@@ -3,6 +3,7 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  Ellipsis,
   ExternalLink,
   FilePlus,
   FolderPlus,
@@ -129,6 +130,7 @@ function App(): React.JSX.Element {
   })
   const [resizingSidebar, setResizingSidebar] = useState(false)
   const [sortMenuPos, setSortMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const [moreMenuPos, setMoreMenuPos] = useState<{ top: number; left: number } | null>(null)
   const fileTreeRef = useRef<FileTreeHandle>(null)
 
   const commitSidebarWidth = useCallback((width: number): void => {
@@ -192,10 +194,12 @@ function App(): React.JSX.Element {
   )
 
   const closeSortMenu = useCallback(() => setSortMenuPos(null), [])
+  const closeMoreMenu = useCallback(() => setMoreMenuPos(null), [])
   const handleSortChange = (order: SortOrder): void => {
     setSortOrder(order)
     localStorage.setItem('mote.sort-order', order)
     setSortMenuPos(null)
+    setMoreMenuPos(null)
   }
   useEffect(() => workspace.connect(), [])
   // A dirty note saves when the window loses focus, so another program, or 随手记, finds it on
@@ -446,6 +450,41 @@ function App(): React.JSX.Element {
   }, [doc, vault, mode, busy, toggleAssistant])
 
   const vaultName = vault ? vault.dir.split('/').pop() || '/' : ''
+  // The vault row's buttons and the ⋯ menu that holds the ones a narrow sidebar has no room for.
+  const openSearch = (): void => {
+    setSidebarView('search')
+    setSearchFocus((id) => id + 1)
+  }
+  const locateCurrentNote = (): void => {
+    setSidebarOpen(true)
+    setSidebarView('files')
+    if (doc?.path) {
+      fileTreeRef.current?.reveal(doc.path)
+    }
+  }
+  const sortOptions = (
+    [
+      ['name-asc', '文件名（从 A 到 Z）'],
+      ['name-desc', '文件名（从 Z 到 A）']
+    ] as const
+  ).map(([order, label]) => (
+    <li role="none" key={order}>
+      <button
+        type="button"
+        role="menuitemradio"
+        aria-checked={sortOrder === order}
+        className={`context-menu-item ${sortOrder === order ? 'is-active' : ''}`}
+        onClick={() => handleSortChange(order)}
+      >
+        <Check
+          size={13}
+          strokeWidth={2}
+          style={{ visibility: sortOrder === order ? 'visible' : 'hidden' }}
+        />
+        <span>{label}</span>
+      </button>
+    </li>
+  ))
 
   return (
     <div
@@ -507,19 +546,16 @@ function App(): React.JSX.Element {
                 </button>
                 <div className="vault-actions">
                   <button
-                    className="icon-button"
+                    className="icon-button in-more"
                     type="button"
                     title="搜索（⌘⇧F）"
                     aria-label="搜索"
-                    onClick={() => {
-                      setSidebarView('search')
-                      setSearchFocus((id) => id + 1)
-                    }}
+                    onClick={openSearch}
                   >
                     <Search size={14} strokeWidth={1.5} />
                   </button>
                   <button
-                    className={`icon-button ${sortMenuPos ? 'is-active' : ''}`}
+                    className={`icon-button in-more ${sortMenuPos ? 'is-active' : ''}`}
                     type="button"
                     title={
                       sortOrder === 'name-asc'
@@ -544,18 +580,12 @@ function App(): React.JSX.Element {
                     <ArrowUpDown size={14} strokeWidth={1.5} />
                   </button>
                   <button
-                    className="icon-button"
+                    className="icon-button in-more"
                     type="button"
                     title="定位当前笔记"
                     aria-label="定位当前笔记"
                     disabled={!doc}
-                    onClick={() => {
-                      setSidebarOpen(true)
-                      setSidebarView('files')
-                      if (doc?.path) {
-                        fileTreeRef.current?.reveal(doc.path)
-                      }
-                    }}
+                    onClick={locateCurrentNote}
                   >
                     <Locate size={14} strokeWidth={1.5} />
                   </button>
@@ -569,7 +599,7 @@ function App(): React.JSX.Element {
                     <FilePlus size={14} strokeWidth={1.5} />
                   </button>
                   <button
-                    className="icon-button"
+                    className="icon-button in-more"
                     type="button"
                     title="新建文件夹"
                     aria-label="新建文件夹"
@@ -577,8 +607,88 @@ function App(): React.JSX.Element {
                   >
                     <FolderPlus size={14} strokeWidth={1.5} />
                   </button>
+                  <button
+                    className={`icon-button vault-more ${moreMenuPos ? 'is-active' : ''}`}
+                    type="button"
+                    title="更多"
+                    aria-label="更多操作"
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(moreMenuPos)}
+                    onClick={(e) => {
+                      if (moreMenuPos) {
+                        setMoreMenuPos(null)
+                      } else {
+                        const rect = e.currentTarget.getBoundingClientRect()
+                        // It opens to the right, over the editor: a narrow sidebar has no room for it.
+                        setMoreMenuPos({
+                          top: rect.bottom + 4,
+                          left: Math.max(8, Math.min(rect.left, window.innerWidth - 240))
+                        })
+                      }
+                    }}
+                  >
+                    <Ellipsis size={14} strokeWidth={1.5} />
+                  </button>
                 </div>
               </div>
+              {moreMenuPos && (
+                <MenuLayer onClose={closeMoreMenu}>
+                  <ul
+                    className="context-menu"
+                    style={{ position: 'fixed', top: moreMenuPos.top, left: moreMenuPos.left }}
+                    role="menu"
+                    aria-label="更多操作"
+                  >
+                    <li role="none">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="context-menu-item"
+                        onClick={() => {
+                          setMoreMenuPos(null)
+                          openSearch()
+                        }}
+                      >
+                        <Search size={13} strokeWidth={1.5} />
+                        <span className="context-menu-label">搜索</span>
+                        <span className="context-menu-shortcut">⌘⇧F</span>
+                      </button>
+                    </li>
+                    <li role="none">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="context-menu-item"
+                        disabled={!doc}
+                        onClick={() => {
+                          setMoreMenuPos(null)
+                          locateCurrentNote()
+                        }}
+                      >
+                        <Locate size={13} strokeWidth={1.5} />
+                        <span className="context-menu-label">定位当前笔记</span>
+                        <span className="context-menu-shortcut">⌘⇧J</span>
+                      </button>
+                    </li>
+                    <li role="none">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="context-menu-item"
+                        onClick={() => {
+                          setMoreMenuPos(null)
+                          void fileTreeRef.current?.createFolder()
+                        }}
+                      >
+                        <FolderPlus size={13} strokeWidth={1.5} />
+                        <span className="context-menu-label">新建文件夹</span>
+                      </button>
+                    </li>
+                    <li className="context-menu-separator" role="separator" />
+                    {sortOptions}
+                  </ul>
+                </MenuLayer>
+              )}
               {sortMenuPos && (
                 <MenuLayer onClose={closeSortMenu}>
                   <ul
@@ -591,42 +701,7 @@ function App(): React.JSX.Element {
                     role="menu"
                     aria-label="排序选项"
                   >
-                    <li role="none">
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={sortOrder === 'name-asc'}
-                        className={`context-menu-item ${sortOrder === 'name-asc' ? 'is-active' : ''}`}
-                        onClick={() => handleSortChange('name-asc')}
-                      >
-                        <Check
-                          size={13}
-                          strokeWidth={2}
-                          style={{
-                            visibility: sortOrder === 'name-asc' ? 'visible' : 'hidden'
-                          }}
-                        />
-                        <span>文件名（从 A 到 Z）</span>
-                      </button>
-                    </li>
-                    <li role="none">
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={sortOrder === 'name-desc'}
-                        className={`context-menu-item ${sortOrder === 'name-desc' ? 'is-active' : ''}`}
-                        onClick={() => handleSortChange('name-desc')}
-                      >
-                        <Check
-                          size={13}
-                          strokeWidth={2}
-                          style={{
-                            visibility: sortOrder === 'name-desc' ? 'visible' : 'hidden'
-                          }}
-                        />
-                        <span>文件名（从 Z 到 A）</span>
-                      </button>
-                    </li>
+                    {sortOptions}
                   </ul>
                 </MenuLayer>
               )}
@@ -687,7 +762,7 @@ function App(): React.JSX.Element {
           <header className="pane-header">
             <div className="editor-title">
               <button
-                className={`icon-button ${sidebarOpen ? 'is-active' : ''}`}
+                className={`icon-button sidebar-toggle ${sidebarOpen ? 'is-active' : ''}`}
                 type="button"
                 title={sidebarAction}
                 aria-label={sidebarAction}

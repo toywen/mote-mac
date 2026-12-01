@@ -804,6 +804,9 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
     show: false,
     backgroundColor: windowBackground(),
     titleBarStyle: 'hiddenInset',
+    // The 16px button frames centered on the 44px strip that holds the tabs and the sidebar
+    // toggle. hiddenInset alone puts them 3px higher.
+    trafficLightPosition: { x: 12, y: 14 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
