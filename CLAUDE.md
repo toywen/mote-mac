@@ -44,7 +44,7 @@ npm run lint         # eslint + prettier
 npm test             # Vitest, compare-links on the links fixture vault, then tools/check-docs.mjs
 npm run test:e2e     # build, then run the Playwright Electron tests in tests/e2e
 npm run test:bugs    # prove each fixed bug's property test fails with the bug put back; see tests/bugs/README.md
-npx playwright test -g "three panes"   # one e2e test by name; run `npx electron-vite build` first
+npx playwright test -g "three panes" --no-deps   # one e2e test by name, without the 随手记 tests that run after; build first
 npm run build:mac    # unsigned local .app in dist/
 
 node tools/vault-audit.mjs <vault> [...]   # count Obsidian features a vault uses; scope decisions come from this

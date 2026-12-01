@@ -55,7 +55,12 @@ jobs:
       # One failing shard should not hide the failures in the other.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        include:
+          # Only shard 1 runs the focus tests; see playwright.config.ts.
+          - shard: 1
+            e2e: --shard=1/2
+          - shard: 2
+            e2e: --shard=2/2 --project=parallel --no-deps
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -74,7 +79,7 @@ jobs:
         run: npm test
 
       - name: E2E tests
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
+        run: npm run test:e2e -- ${{ matrix.e2e }}
 
       - name: Upload Playwright report
         if: failure()
