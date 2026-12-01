@@ -269,6 +269,7 @@ export interface MoteApi {
   setFont(font: FontMode): Promise<FontMode>
   toggleFont(): Promise<FontMode>
   onFontChanged(callback: (font: FontMode) => void): () => void
+  onFullScreenChanged(callback: (fullScreen: boolean) => void): () => void
   checkForUpdates(): Promise<UpdateStatus>
   downloadUpdate(): Promise<void>
   installUpdate(): Promise<void>
@@ -331,6 +332,7 @@ export const channels = {
   setFont: 'mote:set-font',
   toggleFont: 'mote:toggle-font',
   fontChanged: 'mote:font-changed',
+  fullScreenChanged: 'mote:full-screen-changed',
   checkForUpdates: 'mote:check-for-updates',
   downloadUpdate: 'mote:download-update',
   installUpdate: 'mote:install-update',
