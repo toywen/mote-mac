@@ -80,12 +80,13 @@ assert(
   workflowConfig.jobs?.checks?.uses === './.github/workflows/ci.yml' &&
     [workflowConfig.jobs?.['build-and-release']?.needs].flat().includes('checks')
 )
-const ciSteps =
-  parseYaml(readFileSync(resolve('.github/workflows/ci.yml'), 'utf8')).jobs?.checks?.steps || []
+const ciSteps = Object.values(
+  parseYaml(readFileSync(resolve('.github/workflows/ci.yml'), 'utf8')).jobs || {}
+).flatMap((job) => job.steps || [])
 for (const command of ['npm run typecheck', 'npm run lint', 'npm test', 'npm run test:e2e'])
   assert(
     `ci.yml 运行 ${command}`,
-    ciSteps.some((s) => s.run === command)
+    ciSteps.some((s) => s.run === command || s.run?.startsWith(`${command} -- `))
   )
 assert(
   '包含 npm run build 构建步骤',
