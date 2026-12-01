@@ -152,3 +152,36 @@ test('beb370a: at any sidebar width the vault name stays readable and every head
     await app.close()
   }
 })
+
+test('in full screen the vault row takes the empty strip kept for the window buttons', async () => {
+  const info = test.info()
+  const vault = info.outputPath('vault')
+  await cp('tests/fixtures/vaults/basic', vault, { recursive: true })
+  const app = await launch(info.outputPath('settings'))
+  try {
+    const window = await app.firstWindow()
+    await openVault(app, window, vault)
+    const row = window.locator('.vault-header')
+    const tabs = window.locator('.editor .pane-header')
+    const top = async (): Promise<number> => Math.round((await row.boundingBox())!.y)
+    const setFullScreen = (on: boolean): Promise<void> =>
+      app.evaluate(
+        ({ BrowserWindow }, on) => BrowserWindow.getAllWindows()[0].setFullScreen(on),
+        on
+      )
+
+    expect(await top()).toBe(44)
+
+    await setFullScreen(true)
+    await expect.poll(top).toBe(0)
+    const rowBox = (await row.boundingBox())!
+    const tabsBox = (await tabs.boundingBox())!
+    expect(Math.round(rowBox.height)).toBe(Math.round(tabsBox.height))
+    await window.screenshot({ path: info.outputPath('full-screen.png') })
+
+    await setFullScreen(false)
+    await expect.poll(top).toBe(44)
+  } finally {
+    await app.close()
+  }
+})

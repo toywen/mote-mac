@@ -204,6 +204,13 @@ function App(): React.JSX.Element {
   useEffect(() => {
     document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
   }, [isDark])
+  useEffect(
+    () =>
+      window.mote?.onFullScreenChanged?.((fullScreen) => {
+        document.documentElement.classList.toggle('full-screen', fullScreen)
+      }),
+    []
+  )
   useEffect(() => {
     const offFont = window.mote?.onFontChanged?.((font) => {
       setFontMode(font)

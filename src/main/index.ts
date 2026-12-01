@@ -776,6 +776,11 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
   })
 
   mainWindow.on('ready-to-show', () => mainWindow.show())
+  const sendFullScreen = (): void =>
+    mainWindow.webContents.send(channels.fullScreenChanged, mainWindow.isFullScreen())
+  mainWindow.on('enter-full-screen', sendFullScreen)
+  mainWindow.on('leave-full-screen', sendFullScreen)
+  mainWindow.webContents.on('did-finish-load', sendFullScreen)
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     if (isAllowedExternal(details.url)) void shell.openExternal(details.url)

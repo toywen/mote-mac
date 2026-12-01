@@ -69,6 +69,11 @@ const mote: MoteApi = {
     ipcRenderer.on(channels.fontChanged, listener)
     return () => ipcRenderer.off(channels.fontChanged, listener)
   },
+  onFullScreenChanged: (callback) => {
+    const listener = (_event: IpcRendererEvent, fullScreen: boolean): void => callback(fullScreen)
+    ipcRenderer.on(channels.fullScreenChanged, listener)
+    return () => ipcRenderer.off(channels.fullScreenChanged, listener)
+  },
   checkForUpdates: () => ipcRenderer.invoke(channels.checkForUpdates),
   downloadUpdate: () => ipcRenderer.invoke(channels.downloadUpdate),
   installUpdate: () => ipcRenderer.invoke(channels.installUpdate),

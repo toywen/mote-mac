@@ -396,6 +396,19 @@ body {
   padding-left: 78px;
 }
 
+/* In full screen macOS hides the window buttons, so the strip kept for them goes too. The vault
+   row takes its place, as tall as the tab bar beside it. */
+.full-screen .sidebar .pane-header {
+  display: none;
+}
+.full-screen .vault-header {
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.full-screen .sidebar-hidden .editor .pane-header {
+  padding-left: 14px;
+}
+
 .editor-title {
   display: flex;
   align-items: center;
@@ -855,7 +868,8 @@ svg.lucide {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  flex: 1;
+  /* Shrinks to cut a long name but never grows, so the chevron sits right after the name. */
+  flex: 0 1 auto;
   color: var(--text);
   font-family: var(--font-heading);
   font-size: 13px;
