@@ -36,6 +36,11 @@
   --tag-background: rgba(45, 74, 62, 0.08);
   --quote: rgba(31, 30, 28, 0.16);
   --edge: rgba(31, 30, 28, 0.12);
+  /* Mermaid nodes and groups sit a shade off the paper. */
+  --diagram-node: #f5f3ec;
+  --diagram-node-border: #c9c4b8;
+  --diagram-cluster: #f7f5ef;
+  --diagram-cluster-border: #d5d0c5;
   --float-shadow: 0 4px 16px rgba(31, 30, 28, 0.06);
   --backdrop: rgba(31, 30, 28, 0.18);
   --task-background: transparent;
@@ -114,6 +119,10 @@ html[data-font='hei'] {
     --tag-background: rgba(126, 196, 168, 0.12);
     --quote: #656259;
     --edge: rgba(255, 245, 225, 0.1);
+    --diagram-node: #25231f;
+    --diagram-node-border: #4a473f;
+    --diagram-cluster: #211f1b;
+    --diagram-cluster-border: #3b3831;
     --float-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
     --backdrop: rgba(0, 0, 0, 0.4);
     --task-background: transparent;
@@ -157,6 +166,10 @@ html[data-theme='dark'] {
   --tag-background: rgba(126, 196, 168, 0.12);
   --quote: #656259;
   --edge: rgba(255, 245, 225, 0.1);
+  --diagram-node: #25231f;
+  --diagram-node-border: #4a473f;
+  --diagram-cluster: #211f1b;
+  --diagram-cluster-border: #3b3831;
   --float-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
   --backdrop: rgba(0, 0, 0, 0.4);
   --task-background: transparent;
@@ -199,6 +212,10 @@ html[data-theme='light'] {
   --tag-background: rgba(45, 74, 62, 0.08);
   --quote: rgba(31, 30, 28, 0.16);
   --edge: rgba(31, 30, 28, 0.12);
+  --diagram-node: #f5f3ec;
+  --diagram-node-border: #c9c4b8;
+  --diagram-cluster: #f7f5ef;
+  --diagram-cluster-border: #d5d0c5;
   --float-shadow: 0 4px 16px rgba(31, 30, 28, 0.06);
   --backdrop: rgba(31, 30, 28, 0.18);
   --task-background: transparent;

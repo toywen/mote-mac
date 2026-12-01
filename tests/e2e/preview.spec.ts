@@ -588,3 +588,79 @@ test('in either scheme, nothing in a diagram casts a shadow', async () => {
     await app.close()
   }
 })
+
+// Each drawn diagram whose node fill, node border or font differs from the CSS variables of the
+// current theme and font, as its index and what differs.
+function staleDiagrams(): string[] {
+  const probe = document.createElement('div')
+  probe.style.cssText =
+    'background-color: var(--diagram-node); border: 1px solid var(--diagram-node-border); font-family: var(--font-text)'
+  document.body.append(probe)
+  const {
+    backgroundColor: fill,
+    borderTopColor: border,
+    fontFamily: font
+  } = getComputedStyle(probe)
+  probe.remove()
+  return [...document.querySelectorAll('.editor-content .mote-mermaid svg')].flatMap((svg, i) => {
+    const shape = getComputedStyle(svg.querySelector('.node rect')!)
+    const seen = { fill: shape.fill, border: shape.stroke, font: getComputedStyle(svg).fontFamily }
+    const want = { fill, border, font }
+    return (['fill', 'border', 'font'] as const)
+      .filter((key) => seen[key] !== want[key])
+      .map((key) => `${i} ${key}: ${seen[key]} instead of ${want[key]}`)
+  })
+}
+
+test('diagrams take the colors and font chosen last, even when they change while diagrams draw', async () => {
+  const { app, window } = await start('行内')
+  try {
+    const editor = await openNote(window, '行内')
+    await editor.click()
+    const fonts = ['kai', 'song', 'hei']
+    const shown = (): Promise<{ theme?: string; font?: string }> =>
+      window.evaluate(() => {
+        const { theme, font } = document.documentElement.dataset
+        return { theme, font }
+      })
+    // A switch of the color scheme or of the body font. The next one comes at once, while the
+    // diagrams are still drawing, or once the switch has landed and they all have drawn.
+    const change = fc.record({
+      to: fc.constantFrom('light', 'dark', 'font'),
+      settled: fc.boolean()
+    })
+    await fc.assert(
+      fc.asyncProperty(
+        diagramNote,
+        fc.array(change, { minLength: 1, maxLength: 4 }),
+        async (note, changes) => {
+          const { text } = diagrams(note)
+          const want = await shown()
+          const landed = (): Promise<void> => expect.poll(shown).toEqual(want)
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(text)
+          for (const { to, settled } of changes) {
+            if (to === 'font') {
+              want.font = fonts[(fonts.indexOf(want.font!) + 1) % fonts.length]
+              await window.keyboard.press('Meta+Shift+KeyK')
+            } else {
+              want.theme = to
+              await app.evaluate(({ nativeTheme }, source) => {
+                nativeTheme.themeSource = source
+              }, to)
+            }
+            if (!settled) continue
+            await landed()
+            await expect(editor.locator('.mote-mermaid-pending')).toHaveCount(0)
+          }
+          await landed()
+          await expect(editor.locator('.mote-mermaid')).toHaveCount(note.sections.length)
+          await expect.poll(() => window.evaluate(staleDiagrams)).toEqual([])
+        }
+      ),
+      runs(8)
+    )
+  } finally {
+    await app.close()
+  }
+})
