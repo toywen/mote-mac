@@ -53,4 +53,5 @@ Which features are implemented, and which recipe proves each, is tracked in `doc
 - [Images](./images.md): step 3, `![](path)`, `![[image]]` and the `mote-file://` protocol. Uses the `tests/fixtures/vaults/preview` vault.
 - [Follow links](./follow-links.md): step 3, clicks, `#heading`, missing notes, `Cmd+Option+Left` and `Cmd+Option+Right`, the `walk-links` command.
 - [Mermaid diagrams and note embeds](./reading-mode.md): step 3, PR F. `mermaid` code blocks and `![[note]]`. Uses the `tests/fixtures/vaults/preview` vault.
+- [随手记](./quick-capture.md): step 5, 日记-4. `⌃⌥N`, the menu-bar item 墨, and 文件 › 随手记. Use `--page capture`.
 - [A large vault](./large-vault.md): step 5, 10,000 notes. Open, backlinks, search, and renames that update links. Uses a vault from `tools/gen-vault.mjs`.

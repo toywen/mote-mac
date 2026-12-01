@@ -56,6 +56,8 @@ Run it first whenever something looks off. A `build fresh` failure means you are
 
 With one live run, commands pick it. With several, pass `--run <id>` or set `MOTE_VERIFY_RUN`. `$V list` shows the runs of this checkout.
 
+The commands drive the main window. Add `--page capture` to drive the 随手记 panel instead, once it has shown.
+
 | Command                                                              | Does                                                                                                                                                                                                                                                                                                                                                                                                |
 | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `snapshot [--out name]`                                              | Prints the window's ARIA tree. Read it to find handles.                                                                                                                                                                                                                                                                                                                                             |

@@ -18,6 +18,8 @@ const SCRATCH_ROOT = path.join(os.tmpdir(), 'mote-verify')
 const EVIDENCE_ROOT = path.join(REPO, 'verify-artifacts')
 const DEFAULT_VAULT = path.join(REPO, 'tests/fixtures/vaults/basic')
 const RENDERER_URL = pathToFileURL(path.join(REPO, 'out/renderer/index.html')).href
+// Pages other than the main window, for --page.
+const PAGE_URLS = { capture: pathToFileURL(path.join(REPO, 'out/renderer/capture.html')).href }
 const ELECTRON = createRequire(import.meta.url)('electron')
 const READY_TIMEOUT_MS = 30_000
 
@@ -158,14 +160,17 @@ async function waitForLog(logFile, pid) {
   throw new Error(`mote printed no debug endpoints in ${READY_TIMEOUT_MS} ms`)
 }
 
-async function withPage(state, fn) {
+// pageName picks another page than the main window, such as capture for the 随手记 panel.
+async function withPage(state, fn, pageName) {
+  const url = pageName ? PAGE_URLS[pageName] : RENDERER_URL
+  if (!url) throw new UsageError(`--page is one of: ${Object.keys(PAGE_URLS).join(', ')}`)
   // noDefaults keeps Playwright from forcing a light color scheme and focus onto the window.
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${state.cdpPort}`, {
     noDefaults: true
   })
   try {
     const pages = browser.contexts().flatMap((context) => context.pages())
-    const page = pages.find((p) => p.url().startsWith(RENDERER_URL))
+    const page = pages.find((p) => p.url().startsWith(url))
     if (!page) throw new Error(`no mote window; pages: ${pages.map((p) => p.url()).join(', ')}`)
     return await fn(page)
   } finally {
@@ -1014,7 +1019,7 @@ async function main() {
     return
   }
   const state = selectRun(opts)
-  const act = (fn) => withPage(state, (page) => fn(page))
+  const act = (fn) => withPage(state, (page) => fn(page), opts.page)
   let result
   switch (command) {
     case 'paths':

@@ -188,6 +188,20 @@ export type SavedAttachment = {
   embedText: string
 }
 
+// 随手记: where a capture goes. `day` is how the panel names today, as in 12月1日. ok false says
+// why the panel cannot write, such as no vault open.
+export type CaptureTarget =
+  { ok: true; day: string; headings: CaptureHeading[] } | { ok: false; error: string }
+
+// A heading as written in the note, and its words without the #s, for a chip.
+export type CaptureHeading = { line: string; label: string }
+
+// `heading` is a CaptureHeading's line. `open` also shows today's note in the vault's window.
+export type CaptureInput = { text: string; heading: string | null; open: boolean }
+
+// `where` names the place the capture went, as in 12月1日 · 生活.
+export type CaptureResult = { ok: true; where: string } | { ok: false; error: string }
+
 export type MenuAction =
   | 'new-note'
   | 'quick-open'
@@ -294,6 +308,13 @@ export interface MoteApi {
   aiAsk(input: AiAskInput): Promise<void>
   aiCancel(id: string): void
   onAiEvent(callback: (event: AiEvent) => void): () => void
+  // For the 随手记 panel only. Main picks the vault and the day each time the panel shows.
+  captureTarget(): Promise<CaptureTarget>
+  capture(input: CaptureInput): Promise<CaptureResult>
+  hideCapture(): void
+  // The panel's content height in CSS pixels. Main fits the panel to it and shows it.
+  fitCapture(height: number): void
+  onCaptureShown(callback: () => void): () => void
 }
 
 export const channels = {
@@ -354,5 +375,10 @@ export const channels = {
   listTags: 'mote:list-tags',
   aiAsk: 'mote:ai-ask',
   aiCancel: 'mote:ai-cancel',
-  aiEvent: 'mote:ai-event'
+  aiEvent: 'mote:ai-event',
+  captureTarget: 'mote:capture-target',
+  capture: 'mote:capture',
+  hideCapture: 'mote:hide-capture',
+  fitCapture: 'mote:fit-capture',
+  captureShown: 'mote:capture-shown'
 } as const

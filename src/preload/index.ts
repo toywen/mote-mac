@@ -111,6 +111,15 @@ const mote: MoteApi = {
     const listener = (_event: IpcRendererEvent, event: AiEvent): void => callback(event)
     ipcRenderer.on(channels.aiEvent, listener)
     return () => ipcRenderer.off(channels.aiEvent, listener)
+  },
+  captureTarget: () => ipcRenderer.invoke(channels.captureTarget),
+  capture: (input) => ipcRenderer.invoke(channels.capture, input),
+  hideCapture: () => ipcRenderer.send(channels.hideCapture),
+  fitCapture: (height) => ipcRenderer.send(channels.fitCapture, height),
+  onCaptureShown: (callback) => {
+    const listener = (): void => callback()
+    ipcRenderer.on(channels.captureShown, listener)
+    return () => ipcRenderer.off(channels.captureShown, listener)
   }
 }
 

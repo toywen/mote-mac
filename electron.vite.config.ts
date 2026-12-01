@@ -14,6 +14,15 @@ export default defineConfig({
         '@renderer': resolve('src/renderer/src')
       }
     },
-    plugins: [react()]
+    plugins: [react()],
+    // The window, and the 随手记 panel with its own small page.
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve('src/renderer/index.html'),
+          capture: resolve('src/renderer/capture.html')
+        }
+      }
+    }
   }
 })

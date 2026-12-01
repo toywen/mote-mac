@@ -21,6 +21,12 @@ import {
   nextAvailableAttachmentPath,
   resolveAttachmentFolder
 } from '../core/attachments.ts'
+import {
+  dailyNotePath,
+  dailySkeleton,
+  insertIntoSection,
+  previousDailyNote
+} from '../core/daily.ts'
 import { NoteIndex } from '../core/noteIndex.ts'
 import { search } from '../core/search.ts'
 import { buildRenameMapping, rewriteNoteLinks } from '../core/rename.ts'
@@ -67,6 +73,10 @@ export type VaultFile = { path: VaultPath; hash: ContentHash; size: number }
 export type DiskChange = { paths: VaultPath[]; rescan: boolean }
 
 export type FileWriteResult = { ok: true } | { ok: false; disk: ContentHash | null }
+
+/** The daily note a capture went into, or why it wrote nothing. */
+export type DailyAddResult =
+  { ok: true; path: VaultPath; created: boolean } | { ok: false; error: string }
 
 export interface JournalHandler {
   read(): Promise<RenameJournal | null>
@@ -785,26 +795,8 @@ export class Vault {
           await this.folder(clean.slice(0, Math.max(clean.lastIndexOf('/'), 0)))
           await createFile(await locate(this.dir, clean), bytes)
         } else {
-          const full = await locate(this.dir, clean)
-          const file = await openExisting(full, 'readWrite')
-          try {
-            const before = await file.stat()
-            if (!before.isFile()) return { ok: false, disk: null }
-            const disk = hash(await file.readFile())
-            const latest = await stat(full)
-            if (
-              before.ino !== latest.ino ||
-              before.mtimeMs !== latest.mtimeMs ||
-              before.size !== latest.size
-            ) {
-              const now = await this.readFile(clean)
-              return { ok: false, disk: now && hash(now) }
-            }
-            if (disk !== baseHash) return { ok: false, disk }
-            await overwrite(file, bytes)
-          } finally {
-            await file.close()
-          }
+          const written = await this.overwriteOver(clean, bytes, baseHash)
+          if (!written.ok) return written
         }
       } catch (error) {
         if (missing(error)) return { ok: false, disk: null }
@@ -836,6 +828,101 @@ export class Vault {
         removed: []
       })
       return { ok: true }
+    })
+  }
+
+  // Writes over a file in place while its bytes still hash to baseHash. Runs inside the queue.
+  private async overwriteOver(
+    clean: VaultPath,
+    bytes: Buffer,
+    baseHash: ContentHash
+  ): Promise<FileWriteResult> {
+    const full = await locate(this.dir, clean)
+    const file = await openExisting(full, 'readWrite')
+    try {
+      const before = await file.stat()
+      if (!before.isFile()) return { ok: false, disk: null }
+      const disk = hash(await file.readFile())
+      const latest = await stat(full)
+      if (
+        before.ino !== latest.ino ||
+        before.mtimeMs !== latest.mtimeMs ||
+        before.size !== latest.size
+      ) {
+        const now = await this.readFile(clean)
+        return { ok: false, disk: now && hash(now) }
+      }
+      if (disk !== baseHash) return { ok: false, disk }
+      await overwrite(file, bytes)
+      return { ok: true }
+    } finally {
+      await file.close()
+    }
+  }
+
+  /**
+   * 随手记: adds text as a paragraph at the end of a heading's section in the daily note of `day`,
+   * or at the end of the note when the heading is null or not in it. A missing note is made, with
+   * its folders, from the headings of the previous daily note. A note that is there is written
+   * over only while it still hashes to the bytes just read. Every byte already there stays.
+   */
+  addToDaily(day: Date, heading: string | null, text: string): Promise<DailyAddResult> {
+    return this.run(async (): Promise<DailyAddResult> => {
+      if (this.closed) throw new Error('笔记库已切换')
+      const path = dailyNotePath(this.config.daily, day)
+      if (!path) return { ok: false, error: 'mote 还不会按这个笔记库的日记格式取文件名，没有写入' }
+      const changed: DailyAddResult = {
+        ok: false,
+        error: '今天的日记刚被别的程序改过，没有写入，再记一次'
+      }
+      const current = await this.readFile(path)
+      let raw: string
+      if (current) {
+        try {
+          raw = noteVersion(current).text
+        } catch {
+          return { ok: false, error: '今天的日记不是 UTF-8 编码，没有写入' }
+        }
+      } else {
+        const notes = [...this.entries.values()].filter((e) => e.kind === 'note').map((e) => e.path)
+        const previous = previousDailyNote(notes, this.config.daily, day)
+        const before = previous && (await this.readFile(previous))
+        let previousText = ''
+        try {
+          previousText = before ? noteVersion(before).text : ''
+        } catch {
+          // A previous note that is not UTF-8 gives no headings.
+        }
+        raw = dailySkeleton(previousText)
+      }
+      const next = insertIntoSection(raw, heading, text)
+      if (next === raw) return { ok: false, error: '没有要记的内容' }
+      const bytes = Buffer.from(next, 'utf8')
+      try {
+        if (current) {
+          if (!(await this.overwriteOver(path, bytes, hash(current))).ok) return changed
+        } else {
+          await this.folder(path.slice(0, Math.max(path.lastIndexOf('/'), 0)))
+          await createFile(await locate(this.dir, path), bytes)
+        }
+      } catch (error) {
+        if (missing(error) || (error as NodeJS.ErrnoException).code === 'EEXIST') return changed
+        throw error
+      }
+      const created = !this.entries.has(path)
+      if (created) {
+        this.entries.set(path, { path, kind: 'note' })
+        this.indexFiles()
+      }
+      this.ownWrites.set(path, hash(bytes))
+      this.index.set(path, next)
+      this.notify({
+        dir: this.dir,
+        entries: created ? [...this.entries.values()] : undefined,
+        changed: [path],
+        removed: []
+      })
+      return { ok: true, path, created: !current }
     })
   }
 

@@ -19,6 +19,7 @@
 | 笔记库配置 | `VaultConfig`      | 笔记库里 `.mote/settings.json`（或兼读 `.obsidian`）中的 JSON 配置                                         |
 | 日记       | daily note         | 按日期命名、每天一篇的笔记                                                                                 |
 | 今天的日记 | today's daily note | 今天这篇日记。路径按笔记库配置里的日记文件夹和文件名格式算出，和 Obsidian 的日记插件一样                   |
+| 随手记     | quick capture      | 按 `⌃⌥N`、点菜单栏的「墨」或「文件 › 随手记」打开的小面板。写的一段话加到今天日记的一个标题下              |
 
 ## 链接
 

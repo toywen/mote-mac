@@ -1,0 +1,139 @@
+/* 随手记: the panel's page. Colors and fonts come from main.css (Paper & Ink). */
+html,
+body,
+#root {
+  height: auto;
+}
+
+body {
+  overflow: hidden;
+  background: var(--background);
+  user-select: none;
+}
+
+.capture {
+  box-sizing: border-box;
+  padding: 14px 16px 10px;
+}
+
+.capture textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 220px;
+  padding: 4px 2px 12px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  overflow-y: hidden;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-kai);
+  font-size: 19px;
+  line-height: 1.6;
+  user-select: text;
+}
+
+.capture textarea::placeholder {
+  color: var(--t3);
+}
+
+.capture-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-hei);
+  font-size: 12px;
+  color: var(--t3);
+}
+
+.capture-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.capture-chip {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-kai);
+  font-size: 14px;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .capture-chip:hover {
+    background: var(--hover);
+  }
+}
+
+.capture-chip[aria-pressed='true'] {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.capture-chip:active {
+  transform: scale(0.97);
+}
+
+.capture-dest b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.capture-end {
+  margin-left: auto;
+}
+
+.capture-keys kbd {
+  margin: 0 2px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-family: var(--font-hei);
+  font-size: 11px;
+}
+
+.capture-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-kai);
+  font-size: 14px;
+  color: var(--accent);
+  animation: capture-notice 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.capture-notice.error {
+  color: var(--danger);
+}
+
+@keyframes capture-notice {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capture-chip {
+    transition: none;
+  }
+  .capture-chip:active {
+    transform: none;
+  }
+  .capture-notice {
+    animation: none;
+  }
+}
