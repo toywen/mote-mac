@@ -4,7 +4,7 @@ import { codeRenderers } from './code'
 import type { Renderer } from './preview'
 import './mermaid.css'
 
-type Scheme = 'light' | 'dark'
+type Theme = Record<string, string | boolean>
 type Drawing = { svg: string } | { error: string }
 type Entry = { promise: Promise<Drawing>; done?: Drawing }
 
@@ -13,47 +13,66 @@ const PLACEHOLDER_HEIGHT = 160
 const CACHE_LIMIT = 64
 
 const darkScheme = matchMedia('(prefers-color-scheme: dark)')
-const currentScheme = (): Scheme => {
-  const theme = document.documentElement.dataset.theme
-  if (theme === 'dark' || theme === 'light') return theme
-  return darkScheme.matches ? 'dark' : 'light'
-}
 
-const DIAGRAM_FONT =
-  "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', sans-serif"
-
-function themeVariables(scheme: Scheme): Record<string, string | boolean> {
-  if (scheme === 'dark') {
-    return {
-      darkMode: true,
-      background: 'transparent',
-      fontFamily: DIAGRAM_FONT,
-      primaryColor: '#25231f',
-      primaryTextColor: '#e9e6de',
-      primaryBorderColor: '#4a473f',
-      lineColor: '#9d998d',
-      secondaryColor: '#2f271c',
-      tertiaryColor: '#1c1b18',
-      clusterBkg: '#211f1b',
-      clusterBorder: '#3b3831',
-      edgeLabelBackground: '#1c1b18',
-      nodeTextColor: '#e9e6de'
-    }
-  }
+// Diagrams take their colors and font from the CSS variables of main.css, so they follow the paper
+// and ink palette, the color scheme and the body font. Mermaid needs plain values, not var()
+// references, so they are read when a drawing is asked for, and a drawing queued behind others
+// keeps the theme of the moment it was asked for.
+function currentTheme(): Theme {
+  const style = getComputedStyle(document.documentElement)
+  const css = (name: string): string => style.getPropertyValue(name).trim()
+  // The app writes html[data-theme] once it knows the chosen theme. Until then the media query
+  // decides, as it does for the CSS variables.
+  const set = document.documentElement.dataset.theme
+  const ink = css('--text')
+  const muted = css('--muted')
+  const paper = css('--background')
+  const node = css('--diagram-node')
+  const nodeBorder = css('--diagram-node-border')
+  const cluster = css('--diagram-cluster')
   return {
-    darkMode: false,
+    darkMode: set === 'dark' || (set !== 'light' && darkScheme.matches),
     background: 'transparent',
-    fontFamily: DIAGRAM_FONT,
-    primaryColor: '#f5f3ec',
-    primaryTextColor: '#1f1e1c',
-    primaryBorderColor: '#c9c4b8',
-    lineColor: '#6e6a63',
-    secondaryColor: '#faf3e8',
-    tertiaryColor: '#fcfbf8',
-    clusterBkg: '#f7f5ef',
-    clusterBorder: '#d5d0c5',
-    edgeLabelBackground: '#fcfbf8',
-    nodeTextColor: '#1f1e1c'
+    fontFamily: css('--font-text'),
+    fontSize: '15px',
+
+    primaryColor: node,
+    primaryTextColor: ink,
+    primaryBorderColor: nodeBorder,
+    secondaryColor: css('--notice'),
+    secondaryTextColor: ink,
+    secondaryBorderColor: nodeBorder,
+    tertiaryColor: paper,
+    tertiaryTextColor: ink,
+    tertiaryBorderColor: nodeBorder,
+
+    mainBkg: node,
+    nodeBorder,
+    nodeTextColor: ink,
+    clusterBkg: cluster,
+    clusterBorder: css('--diagram-cluster-border'),
+    clusterTextColor: muted,
+    lineColor: muted,
+    textColor: ink,
+    edgeLabelBackground: paper,
+    titleColor: ink,
+
+    noteBkgColor: css('--notice'),
+    noteTextColor: css('--notice-text'),
+    noteBorderColor: nodeBorder,
+
+    actorBkg: node,
+    actorBorder: nodeBorder,
+    actorTextColor: ink,
+    signalColor: muted,
+    signalTextColor: ink,
+    labelBoxBkgColor: node,
+    labelBoxBorderColor: nodeBorder,
+    labelTextColor: ink,
+    loopTextColor: ink,
+    activationBkgColor: cluster,
+    activationBorderColor: nodeBorder,
+    sequenceNumberColor: paper
   }
 }
 
@@ -64,7 +83,7 @@ let queue: Promise<unknown> = Promise.resolve()
 let lastId = 0
 const drawings = new Map<string, Entry>()
 
-async function render(code: string, scheme: Scheme): Promise<Drawing> {
+async function render(code: string, theme: Theme): Promise<Drawing> {
   const id = `mote-mermaid-${++lastId}`
   try {
     library ??= import('mermaid').then((module) => module.default)
@@ -75,7 +94,9 @@ async function render(code: string, scheme: Scheme): Promise<Drawing> {
       securityLevel: 'strict',
       suppressErrorRendering: true,
       theme: 'base',
-      themeVariables: themeVariables(scheme)
+      // The default neo look gives nodes a hard-coded grey shadow, a glow on dark paper.
+      look: 'classic',
+      themeVariables: theme
     })
     return { svg: (await mermaid.render(id, code)).svg }
   } catch (error) {
@@ -86,12 +107,12 @@ async function render(code: string, scheme: Scheme): Promise<Drawing> {
   }
 }
 
-// One drawing per code text and color scheme, shared by every widget that shows it.
-function drawing(code: string, scheme: Scheme): Entry {
-  const key = `${scheme}\n${code}`
+// One drawing per code text and theme, shared by every widget that shows it.
+function drawing(code: string, theme: Theme): Entry {
+  const key = `${JSON.stringify(theme)}\n${code}`
   const cached = drawings.get(key)
   if (cached) return cached
-  const promise = queue.then(() => render(code, scheme))
+  const promise = queue.then(() => render(code, theme))
   queue = promise
   const entry: Entry = { promise }
   void promise.then((done) => (entry.done = done))
@@ -116,10 +137,22 @@ function fill(box: HTMLElement, done: Drawing, code: string): void {
   box.replaceChildren(message, source)
 }
 
-const schemeListeners = new WeakMap<HTMLElement, () => void>()
+// Every mounted diagram draws again when the theme or the font changes, whichever way it is
+// announced: the app writes html[data-theme] and html[data-font], and macOS changes the media query.
+const redraws = new Set<() => void>()
+const redrawAll = (): void => {
+  for (const redraw of redraws) redraw()
+}
+new MutationObserver(redrawAll).observe(document.documentElement, {
+  attributes: true,
+  attributeFilter: ['data-theme', 'data-font']
+})
+darkScheme.addEventListener('change', redrawAll)
+
+const shows = new WeakMap<HTMLElement, () => void>()
 
 // A diagram in place of its code block. eq keeps the drawing while the note changes elsewhere,
-// and the drawing follows the color scheme by itself.
+// and the drawing follows the theme and the font by itself.
 class MermaidWidget extends WidgetType {
   constructor(readonly code: string) {
     super()
@@ -137,11 +170,10 @@ class MermaidWidget extends WidgetType {
     const box = document.createElement('div')
     box.className = 'mote-mermaid mote-mermaid-pending'
     box.style.minHeight = `${PLACEHOLDER_HEIGHT}px`
-    let wanted = ''
+    let wanted: Entry | undefined
     const show = (): void => {
-      const scheme = currentScheme()
-      const entry = drawing(this.code, scheme)
-      wanted = scheme
+      const entry = drawing(this.code, currentTheme())
+      wanted = entry
       const draw = (done: Drawing): void => {
         fill(box, done, this.code)
         box.style.minHeight = ''
@@ -150,25 +182,18 @@ class MermaidWidget extends WidgetType {
       if (entry.done) return draw(entry.done)
       // The old drawing stays until the new one is ready.
       void entry.promise.then((done) => {
-        if (wanted === scheme) draw(done)
+        if (wanted === entry) draw(done)
       })
     }
     show()
-    darkScheme.addEventListener('change', show)
-    const observer = new MutationObserver(show)
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme']
-    })
-    schemeListeners.set(box, () => {
-      darkScheme.removeEventListener('change', show)
-      observer.disconnect()
-    })
+    redraws.add(show)
+    shows.set(box, show)
     return box
   }
 
   destroy(dom: HTMLElement): void {
-    schemeListeners.get(dom)?.()
+    const show = shows.get(dom)
+    if (show) redraws.delete(show)
   }
 
   // A click puts the cursor at the block, which shows its source in live preview.

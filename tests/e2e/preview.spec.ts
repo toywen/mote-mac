@@ -534,3 +534,133 @@ test('after the scheme changes, even while diagrams draw, a click on any line pu
     await app.close()
   }
 })
+
+// A flowchart of nodes in any shape, some inside a subgraph, which mermaid draws as a group.
+const shapedNode = fc.tuple(
+  fc.constantFrom(['[', ']'], ['(', ')'], ['([', '])'], ['{', '}'], ['((', '))'], ['{{', '}}']),
+  words
+)
+const flowchart = fc.record({
+  direction: fc.constantFrom('LR', 'TD'),
+  nodes: fc.array(shapedNode, { minLength: 1, maxLength: 4 }),
+  grouped: fc.nat(4)
+})
+
+test('1e88121: in either scheme, nothing in a diagram casts a shadow', async () => {
+  const { app, window } = await start('行内')
+  try {
+    const editor = await openNote(window, '行内')
+    await editor.click()
+    await fc.assert(
+      fc.asyncProperty(
+        flowchart,
+        fc.constantFrom('light' as const, 'dark' as const),
+        async ({ direction, nodes, grouped }, scheme) => {
+          await app.evaluate(({ nativeTheme }, source) => {
+            nativeTheme.themeSource = source
+          }, scheme)
+          await expect
+            .poll(() => window.evaluate(() => document.documentElement.dataset.theme))
+            .toBe(scheme)
+          const lines = nodes.map(([[open, close], label], i) => `  n${i}${open}${label}${close}`)
+          const group = ['  subgraph g[组]', ...lines.slice(0, grouped), '  end']
+          const edges = nodes.slice(1).map((_, i) => `  n${i} --> n${i + 1}`)
+          const text = ['```mermaid', `graph ${direction}`, `  %% ${++drawings}`]
+            .concat(grouped ? [...group, ...lines.slice(grouped)] : lines, edges, '```')
+            .join('\n')
+          // The cursor ends on the line below, so live preview draws the diagram.
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(`${text}\n\n图下面一行`)
+          const svg = editor.locator('.mote-mermaid svg')
+          await expect(svg).toHaveCount(1)
+          await expect(editor.locator('.mote-mermaid-pending')).toHaveCount(0)
+          const shadows = await svg.evaluate((root) =>
+            [...root.querySelectorAll('*')]
+              .filter((element) => getComputedStyle(element).filter !== 'none')
+              .map((element) => `${element.tagName}.${element.getAttribute('class')}`)
+          )
+          expect(shadows).toEqual([])
+        }
+      ),
+      runs(10)
+    )
+  } finally {
+    await app.close()
+  }
+})
+
+// Each drawn diagram whose node fill, node border or font differs from the CSS variables of the
+// current theme and font, as its index and what differs.
+function staleDiagrams(): string[] {
+  const probe = document.createElement('div')
+  probe.style.cssText =
+    'background-color: var(--diagram-node); border: 1px solid var(--diagram-node-border); font-family: var(--font-text)'
+  document.body.append(probe)
+  const {
+    backgroundColor: fill,
+    borderTopColor: border,
+    fontFamily: font
+  } = getComputedStyle(probe)
+  probe.remove()
+  return [...document.querySelectorAll('.editor-content .mote-mermaid svg')].flatMap((svg, i) => {
+    const shape = getComputedStyle(svg.querySelector('.node rect')!)
+    const seen = { fill: shape.fill, border: shape.stroke, font: getComputedStyle(svg).fontFamily }
+    const want = { fill, border, font }
+    return (['fill', 'border', 'font'] as const)
+      .filter((key) => seen[key] !== want[key])
+      .map((key) => `${i} ${key}: ${seen[key]} instead of ${want[key]}`)
+  })
+}
+
+test('diagrams take the colors and font chosen last, even when they change while diagrams draw', async () => {
+  const { app, window } = await start('行内')
+  try {
+    const editor = await openNote(window, '行内')
+    await editor.click()
+    const fonts = ['kai', 'song', 'hei']
+    const shown = (): Promise<{ theme?: string; font?: string }> =>
+      window.evaluate(() => {
+        const { theme, font } = document.documentElement.dataset
+        return { theme, font }
+      })
+    // A switch of the color scheme or of the body font. The next one comes at once, while the
+    // diagrams are still drawing, or once the switch has landed and they all have drawn.
+    const change = fc.record({
+      to: fc.constantFrom('light', 'dark', 'font'),
+      settled: fc.boolean()
+    })
+    await fc.assert(
+      fc.asyncProperty(
+        diagramNote,
+        fc.array(change, { minLength: 1, maxLength: 4 }),
+        async (note, changes) => {
+          const { text } = diagrams(note)
+          const want = await shown()
+          const landed = (): Promise<void> => expect.poll(shown).toEqual(want)
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(text)
+          for (const { to, settled } of changes) {
+            if (to === 'font') {
+              want.font = fonts[(fonts.indexOf(want.font!) + 1) % fonts.length]
+              await window.keyboard.press('Meta+Shift+KeyK')
+            } else {
+              want.theme = to
+              await app.evaluate(({ nativeTheme }, source) => {
+                nativeTheme.themeSource = source
+              }, to)
+            }
+            if (!settled) continue
+            await landed()
+            await expect(editor.locator('.mote-mermaid-pending')).toHaveCount(0)
+          }
+          await landed()
+          await expect(editor.locator('.mote-mermaid')).toHaveCount(note.sections.length)
+          await expect.poll(() => window.evaluate(staleDiagrams)).toEqual([])
+        }
+      ),
+      runs(8)
+    )
+  } finally {
+    await app.close()
+  }
+})

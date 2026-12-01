@@ -6,7 +6,7 @@ Reading mode draws everything as rendered. Two elements need more than styled te
 
 - `mermaid-diagram`: a ` ```mermaid ` block that starts its line shows as an `svg`. The Mermaid library loads the first time a note with a diagram opens. A note without one never loads it.
 - `mermaid-error`: a diagram that fails to parse shows its code and Mermaid's error message.
-- `mermaid-scheme`: the diagram uses Mermaid's dark theme in the dark color scheme, and redraws when the scheme changes.
+- `mermaid-scheme`: the diagram takes its colors and font from `main.css`: nodes a shade off the paper with ink text in either scheme, set in the body font, with no shadow. It redraws when the scheme or the body font changes.
 - `mermaid-source`: in live preview the block shows its source while the selection touches it.
 - `embed-note`: `![[note]]` shows the note's text under the note's name, with a line on its left. Links inside it resolve from the embedded note's folder, and a click follows them. A click on the name opens the note.
 - `embed-section`: `![[note#heading]]` shows from that heading to the next heading of the same or a higher level. `![[note#^id]]` shows that block. A heading or block that does not exist shows as a missing link.
