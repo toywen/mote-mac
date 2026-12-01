@@ -10,6 +10,7 @@ import type {
   VaultPath
 } from '../../core/ipc'
 import { AUTOSAVE_DEBOUNCE_MS, AUTOSAVE_MAX_WAIT_MS } from '../../core/autosave'
+import { dailyNotePath, dailySkeleton, previousDailyNote, writingPlace } from '../../core/daily'
 import { isHtmlPath, isImagePath, isPdfPath } from '../../core/fileUrl'
 import type { LinkDest } from '../../core/linkDest'
 import { resolveSubpath } from '../../core/subpath'
@@ -20,13 +21,15 @@ import type { EditorMode } from './editor/preview'
 // keeps it; opening another note starts a new one. source changes whenever the editor must take
 // its text from the doc, which is on open and on reload.
 type Draft = { session: number; path: VaultPath; text: string; source: { text: string } }
-type DirtyDoc = Draft & { kind: 'dirty'; baseHash: ContentHash }
+// A null baseHash is a pending note: one not on disk yet, such as today's daily note before you
+// type in it. Its first save creates the file, and fails if a file is there by then.
+type DirtyDoc = Draft & { kind: 'dirty'; baseHash: ContentHash | null }
 type ConflictDoc = Draft & { kind: 'conflict'; disk: NoteVersion | null }
 export type HtmlDoc = { kind: 'html'; path: VaultPath }
 export type ImageDoc = { kind: 'image'; path: VaultPath }
 export type PdfDoc = { kind: 'pdf'; path: VaultPath }
 export type Doc =
-  | (Draft & { kind: 'clean' | 'saving'; baseHash: ContentHash })
+  | (Draft & { kind: 'clean' | 'saving'; baseHash: ContentHash | null })
   | (Draft & { kind: 'missing' })
   | DirtyDoc
   | ConflictDoc
@@ -40,8 +43,9 @@ const isNote = (doc: Doc | null): doc is NoteDoc =>
 
 type Range = { from: number; to: number }
 
-// Where the cursor goes in a note: a range of its normalized text, or a heading or block id.
-export type Place = Range | { subpath: string }
+// Where the cursor goes in a note: a range of its normalized text, a heading or block id, or
+// where you go on writing, under the first heading (writingPlace).
+export type Place = Range | { subpath: string } | { writing: true }
 
 // A range the editor selects. top puts its line at the top of the editor instead of just in view.
 export type Selection = Range & { path: VaultPath; top: boolean; id: number }
@@ -63,6 +67,8 @@ type WorkspaceState = {
   revision: number
   // One mode for the window. Opening another note keeps it.
   mode: EditorMode
+  // Today's daily note, pinned as the first tab, or null when the vault keeps no daily notes.
+  today: VaultPath | null
 }
 
 const RECENT_LIMIT = 50
@@ -84,7 +90,8 @@ export class Workspace {
     backlinks: null,
     selection: null,
     revision: 0,
-    mode: 'live'
+    mode: 'live',
+    today: null
   }
   private readonly listeners = new Set<() => void>()
   private saveTimer?: number
@@ -133,7 +140,9 @@ export class Workspace {
     })
     void window.mote.getVault().then(
       (vault) => {
-        if (connected) this.set({ vault, busy: false })
+        if (!connected) return
+        this.set({ vault, busy: false })
+        void this.arrive()
       },
       (error: unknown) => {
         if (connected) {
@@ -154,7 +163,7 @@ export class Workspace {
   }
 
   private resetForVault(vault: VaultInfo | null): void {
-    this.set({ vault, doc: null, tabs: [], backlinks: null, selection: null })
+    this.set({ vault, doc: null, tabs: [], backlinks: null, selection: null, today: null })
     this.visits = []
     this.visit = -1
     this.cursors.clear()
@@ -181,11 +190,68 @@ export class Workspace {
   }
 
   async chooseVault(): Promise<void> {
-    await this.switchVault(() => window.mote.chooseVault())
+    if (await this.switchVault(() => window.mote.chooseVault())) await this.arrive()
   }
 
   async openVault(dir: string): Promise<boolean> {
-    return (await this.switchVault(() => window.mote.openVault(dir))) !== null
+    const vault = await this.switchVault(() => window.mote.openVault(dir))
+    if (vault) await this.arrive()
+    return vault !== null
+  }
+
+  // A vault that keeps daily notes opens on today's: when it exists, or when there is one from
+  // the past year. Nothing is written until you type.
+  private async arrive(): Promise<void> {
+    const { vault } = this.state
+    if (!vault) return
+    const now = new Date()
+    const path = dailyNotePath(vault.config.daily, now)
+    if (!path) return
+    const notes = vault.entries.filter((e) => e.kind === 'note').map((e) => e.path)
+    if (!notes.includes(path) && !previousDailyNote(notes, vault.config.daily, now)) return
+    await this.openToday()
+  }
+
+  // Opens today's daily note in the pinned first tab, with the cursor where it was or where you
+  // go on writing. A note not on disk yet opens pending, with the last daily note's headings.
+  async openToday(): Promise<void> {
+    const { vault, busy } = this.state
+    if (!vault || busy) return
+    const path = dailyNotePath(vault.config.daily, new Date())
+    if (!path) {
+      this.set({
+        error: `mote 还不认识日记的文件名格式「${vault.config.daily.format}」，所以没有打开今天的日记`
+      })
+      return
+    }
+    const { today, tabs } = this.state
+    this.set({ today: path, tabs: [path, ...tabs.filter((t) => t !== path && t !== today)] })
+    await this.show(path, this.cursors.get(path) ?? { writing: true }, null)
+  }
+
+  // After midnight the pinned tab moves to the new day when the window comes back. The old day's
+  // note stays open as an ordinary tab only while it has unsaved typing or a conflict.
+  async checkDay(): Promise<void> {
+    const { vault, today, doc, tabs, busy } = this.state
+    if (!vault || !today || busy) return
+    const path = dailyNotePath(vault.config.daily, new Date())
+    if (!path || path === today) return
+    const open = doc?.path === today
+    const stay = open && doc.kind !== 'clean'
+    this.set({
+      today: path,
+      tabs: [path, ...tabs.filter((t) => t !== path && (t !== today || stay))]
+    })
+    if (open && !stay) await this.show(path, { writing: true }, null)
+  }
+
+  // A new daily note starts with the headings of the latest one before it.
+  private async newDailyText(vault: VaultInfo): Promise<string> {
+    const notes = vault.entries.filter((e) => e.kind === 'note').map((e) => e.path)
+    const previous = previousDailyNote(notes, vault.config.daily, new Date())
+    if (!previous) return ''
+    const version = await window.mote.readNote(vault.dir, previous)
+    return version ? dailySkeleton(version.text) : ''
   }
 
   async createVault(input: CreateVaultInput): Promise<boolean> {
@@ -306,9 +372,11 @@ export class Workspace {
         return
       }
       const version = await window.mote.readNote(vault.dir, path)
-      this.load(path, version, tabs)
-      if (version) {
-        this.remember(vault.dir, path)
+      const pending =
+        !version && path === this.state.today ? await this.newDailyText(vault) : undefined
+      this.load(path, version, tabs, pending)
+      if (version || pending !== undefined) {
+        if (version) this.remember(vault.dir, path)
         if (visit === null) {
           this.visits = [...this.visits.slice(0, this.visit + 1), { path, cursor: null }]
           this.visit = this.visits.length - 1
@@ -324,9 +392,10 @@ export class Workspace {
     }
   }
 
+  // Today's tab is pinned and does not close.
   async closeTab(path: VaultPath): Promise<void> {
-    const { tabs, doc, busy, vault } = this.state
-    if (!tabs.includes(path) || busy) return
+    const { tabs, doc, busy, vault, today } = this.state
+    if (!tabs.includes(path) || busy || path === today) return
     if (doc?.path !== path) {
       this.cursors.delete(path)
       this.set({ tabs: tabs.filter((t) => t !== path) })
@@ -368,10 +437,12 @@ export class Workspace {
         }
       } else {
         const version = await window.mote.readNote(vault.dir, nextPath)
-        this.load(nextPath, version, nextTabs)
-        if (version) {
-          this.remember(vault.dir, nextPath)
-          const at = this.cursors.get(nextPath)
+        const pending = !version && nextPath === today ? await this.newDailyText(vault) : undefined
+        this.load(nextPath, version, nextTabs, pending)
+        if (version || pending !== undefined) {
+          if (version) this.remember(vault.dir, nextPath)
+          const at =
+            this.cursors.get(nextPath) ?? (version ? undefined : ({ writing: true } as const))
           if (at) this.place(nextPath, at)
         }
         void this.loadBacklinks()
@@ -390,16 +461,17 @@ export class Workspace {
   }
 
   async closeOtherTabs(path: VaultPath): Promise<void> {
-    const { tabs, doc, busy } = this.state
+    const { tabs, doc, busy, today } = this.state
     if (!tabs.includes(path) || busy) return
+    const kept = today && today !== path ? [today, path] : [path]
     for (const t of tabs) {
-      if (t !== path) this.cursors.delete(t)
+      if (!kept.includes(t)) this.cursors.delete(t)
     }
     if (doc?.path === path) {
-      this.set({ tabs: [path] })
+      this.set({ tabs: kept })
       return
     }
-    await this.show(path, this.cursors.get(path), null, [path])
+    await this.show(path, this.cursors.get(path), null, kept)
   }
 
   async closeTabsToTheRight(path: VaultPath): Promise<void> {
@@ -416,19 +488,20 @@ export class Workspace {
     }
   }
 
+  // Today's pinned tab stays, and so does its note when it is the open one.
   async closeAllTabs(): Promise<void> {
-    const { tabs, doc, busy } = this.state
-    if (tabs.length === 0 || busy) return
-    if (!doc) {
-      this.cursors.clear()
-      this.set({ tabs: [] })
+    const { tabs, doc, busy, today } = this.state
+    const kept = today ? [today] : []
+    if (tabs.length === kept.length || busy) return
+    for (const t of tabs) if (t !== today) this.cursors.delete(t)
+    if (!doc || doc.path === today) {
+      this.set({ tabs: kept })
       return
     }
     this.set({ busy: true, error: '' })
     try {
       if (!(await this.flush())) return
-      this.cursors.clear()
-      this.set({ tabs: [], doc: null, backlinks: null, selection: null })
+      this.set({ tabs: kept, doc: null, backlinks: null, selection: null })
     } catch (error) {
       this.fail(error)
     } finally {
@@ -479,6 +552,13 @@ export class Workspace {
   // A subpath that names no heading or block leaves the cursor where it is.
   private place(path: VaultPath, at: Place): void {
     const { doc } = this.state
+    if ('writing' in at) {
+      if (doc?.path === path && isNote(doc)) {
+        const from = writingPlace(sourceText(doc.text).text)
+        this.select(path, { from, to: from }, false)
+      }
+      return
+    }
     if (!('subpath' in at)) {
       this.select(path, at, false)
       return
@@ -555,9 +635,15 @@ export class Workspace {
         .catch((error: unknown) => this.fail(error))
   }
 
-  private load(path: VaultPath, disk: NoteVersion | null, tabs?: VaultPath[]): void {
+  // pending is the text of a note that is not on disk yet; without it, a missing note is missing.
+  private load(
+    path: VaultPath,
+    disk: NoteVersion | null,
+    tabs?: VaultPath[],
+    pending?: string
+  ): void {
     this.refreshId++
-    const text = disk?.text ?? ''
+    const text = disk?.text ?? pending ?? ''
     const current = this.state.doc
     // Reloading the open note keeps its session, so the editor stays.
     const session = isNote(current) && current.path === path ? current.session : ++this.sessions
@@ -567,9 +653,10 @@ export class Workspace {
     const nextTabs = currentTabs.includes(path) ? currentTabs : [...currentTabs, path]
     this.set({
       tabs: nextTabs,
-      doc: disk
-        ? { kind: 'clean', session, path, text, source: { text }, baseHash: disk.hash }
-        : { kind: 'missing', session, path, text, source: { text } },
+      doc:
+        disk || pending !== undefined
+          ? { kind: 'clean', session, path, text, source: { text }, baseHash: disk?.hash ?? null }
+          : { kind: 'missing', session, path, text, source: { text } },
       selection,
       error: ''
     })
@@ -656,7 +743,7 @@ export class Workspace {
   // The reply belongs to the session the write started for, wherever its note is now.
   private async write(dir: string, doc: DirtyDoc | ConflictDoc): Promise<boolean> {
     const baseHash = doc.kind === 'conflict' ? (doc.disk?.hash ?? null) : doc.baseHash
-    if (baseHash) this.set({ doc: { ...doc, kind: 'saving', baseHash }, error: '' })
+    this.set({ doc: { ...doc, kind: 'saving', baseHash }, error: '' })
     try {
       const result = await window.mote.writeNote(dir, doc.path, doc.text, baseHash)
       const current = this.state.doc
@@ -718,8 +805,11 @@ export class Workspace {
     const { tabs, doc } = this.state
     this.cursors = new Map([...this.cursors].map(([path, at]) => [moved(path), at]))
     this.visits = this.visits.map((visit) => ({ ...visit, path: moved(visit.path) }))
+    // Today's note moved away is no longer today's: its tab stays, and the pinned tab stays first.
+    const { today } = this.state
+    const next = tabs.map(moved)
     this.set({
-      tabs: tabs.map(moved),
+      tabs: today && !next.includes(today) ? [today, ...next] : next,
       doc: doc && to.has(doc.path) ? { ...doc, path: moved(doc.path) } : doc
     })
   }
@@ -774,7 +864,8 @@ export class Workspace {
               current.kind === 'pdf'
             ? undefined
             : current.baseHash
-      if (disk?.hash !== knownHash) {
+      // A pending note and a deleted one both have no hash: nothing changed between them.
+      if ((disk?.hash ?? null) !== (knownHash ?? null)) {
         if (current.kind === 'clean' || current.kind === 'missing') this.load(current.path, disk)
         else if (current.kind !== 'html' && current.kind !== 'image' && current.kind !== 'pdf')
           this.receiveConflict(current, disk)
