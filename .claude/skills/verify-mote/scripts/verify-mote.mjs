@@ -1108,7 +1108,9 @@ async function main() {
       break
     }
     case 'click':
-      await act((page) => locate(page, opts).click())
+      await act((page) =>
+        locate(page, opts).click(opts.button ? { button: String(opts.button) } : undefined)
+      )
       result = 'clicked'
       break
     case 'fill':
