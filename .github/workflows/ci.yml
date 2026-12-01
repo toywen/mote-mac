@@ -6,7 +6,7 @@
 # gets none is offered again every 5 minutes, and after 15 the run fails. In the runs of
 # 2026-12-01, a run that asked for five waited 5 to 10 minutes for most of them, while one or
 # two started at once. ci-retry.yml reruns a run that got no runner, on Intel Mac runners.
-# A Mac runner has 3 cores, so a third worker on it gains little.
+# Each Mac job runs one e2e test at a time; playwright.config.ts says why.
 name: CI
 
 on:
@@ -52,7 +52,7 @@ jobs:
   mac:
     name: ${{ matrix.shard == 1 && 'Unit tests and e2e' || 'E2E' }} (${{ matrix.shard }}/2)
     # Any rerun goes to an Intel Mac runner, which GitHub has to spare. An Intel runner passes
-    # the same tests and takes about 5 minutes.
+    # the same tests.
     runs-on: ${{ github.run_attempt == '1' && 'macos-latest' || 'macos-15-intel' }}
     timeout-minutes: 20
     strategy:
