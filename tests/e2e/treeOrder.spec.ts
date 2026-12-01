@@ -31,11 +31,12 @@ test('the file tree sorts Chinese names by pinyin, numbers by value, and folders
       .getByRole('menu', { name: '排序选项' })
       .getByRole('menuitemradio', { name: '文件名（从 Z 到 A）' })
       .click()
+    // Folders stay from A to Z, as in Obsidian.
     await expect(items).toHaveText([
-      '乙',
       '甲',
       '丁',
       '丙',
+      '乙',
       '上海',
       '广州',
       '笔记10',

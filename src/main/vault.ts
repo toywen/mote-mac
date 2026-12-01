@@ -57,6 +57,11 @@ import {
 const PARSE_SLICE_MS = 4
 // How many notes a rename reads and rewrites at once.
 const REWRITE_CONCURRENCY = 16
+// New file times reach the window once the file watcher has been quiet this long, and no later
+// than the max wait while writes go on. A rename that rewrites the links in 10,000 notes then
+// sends the entries a few times, not once per batch of events.
+const TIMES_QUIET_MS = 500
+const TIMES_MAX_WAIT_MS = 5000
 
 export type RenameJournal = {
   dir: string
@@ -167,6 +172,8 @@ export class Vault {
   private readonly listeners = new Set<(change: DiskChange) => void>()
   private queue: Promise<unknown> = Promise.resolve()
   private timer?: NodeJS.Timeout
+  private timesTimer?: NodeJS.Timeout
+  private timesDue?: number
   private watcher?: FSWatcher
   private closed = false
   private rescan = false
@@ -178,7 +185,14 @@ export class Vault {
   private constructor(dir: string, config: VaultConfig, notify: (event: VaultChange) => void) {
     this.dir = dir
     this.config = config
-    this.notify = notify
+    // Entries sent for any reason carry the latest times.
+    this.notify = (event) => {
+      if (event.entries) {
+        clearTimeout(this.timesTimer)
+        this.timesTimer = this.timesDue = undefined
+      }
+      notify(event)
+    }
   }
 
   static async open(
@@ -227,6 +241,7 @@ export class Vault {
     this.closed = true
     this.watcher?.close()
     clearTimeout(this.timer)
+    clearTimeout(this.timesTimer)
     clearImmediate(this.parsing)
     this.parsedWaiters.splice(0).forEach((done) => done())
   }
@@ -346,21 +361,24 @@ export class Vault {
     if (this.closed) return
     const removed: VaultPath[] = []
     let entries: VaultEntry[] | undefined
-    const structural = await Promise.all(
-      [...paths].map(async (path) => {
-        const before = this.entries.get(path)
-        const after = await lstat(join(this.dir, path)).catch((error: unknown) => {
+    const stats = await Promise.all(
+      [...paths].map((path) =>
+        lstat(join(this.dir, path)).catch((error: unknown) => {
           if (!missing(error)) throw error
           return null
         })
-        return (
-          before?.kind === 'folder' ||
-          after?.isDirectory() ||
-          Boolean(before) !== Boolean(after?.isFile())
-        )
-      })
+      )
     )
-    if (rescan || structural.some(Boolean)) {
+    const structural = [...paths].some((path, i) => {
+      const before = this.entries.get(path)
+      const after = stats[i]
+      return (
+        before?.kind === 'folder' ||
+        after?.isDirectory() ||
+        Boolean(before) !== Boolean(after?.isFile())
+      )
+    })
+    if (rescan || structural) {
       const previous = this.entries
       this.entries = await this.scan()
       entries = [...this.entries.values()]
@@ -382,6 +400,19 @@ export class Vault {
           paths.add(path)
         }
       }
+    } else {
+      // A file written in place keeps its path, so only its times tell the file tree.
+      let timed = false
+      for (const [i, path] of [...paths].entries()) {
+        const before = this.entries.get(path)
+        const after = stats[i]
+        if (!before || before.kind === 'folder' || !after) continue
+        const times = timesOf(after)
+        if (times.ctime === before.ctime && times.mtime === before.mtime) continue
+        this.entries.set(path, { ...before, ...times })
+        timed = true
+      }
+      if (timed) this.pushTimesLater()
     }
     await this.indexNotes(
       [...paths].flatMap((path) => {
@@ -410,6 +441,22 @@ export class Vault {
     }
   }
 
+  private pushTimesLater(): void {
+    clearTimeout(this.timesTimer)
+    this.timesDue ??= Date.now() + TIMES_MAX_WAIT_MS
+    const wait = Math.min(TIMES_QUIET_MS, this.timesDue - Date.now())
+    this.timesTimer = setTimeout(() => {
+      if (!this.closed) {
+        this.notify({
+          dir: this.dir,
+          entries: [...this.entries.values()],
+          changed: [],
+          removed: []
+        })
+      }
+    }, wait)
+  }
+
   /** Hears every refresh of the file watcher, mote's own writes included. `notify` leaves those out. */
   subscribe(listener: (change: DiskChange) => void): () => void {
     this.listeners.add(listener)
@@ -418,6 +465,11 @@ export class Vault {
 
   filePath(path: VaultPath): Promise<InVault> {
     return locate(this.dir, path)
+  }
+
+  // The entry of a file mote just wrote, with its times from the disk.
+  private async fileEntry(path: VaultPath): Promise<VaultEntry> {
+    return { path, kind: kind(path), ...timesOf(await lstat(join(this.dir, path))) }
   }
 
   private async folder(folder: string): Promise<void> {
@@ -468,7 +520,7 @@ export class Vault {
       await createFile(await locate(this.dir, candidatePath))
 
       this.ownWrites.set(candidatePath, hash(Buffer.alloc(0)))
-      this.entries.set(candidatePath, { path: candidatePath, kind: 'note' })
+      this.entries.set(candidatePath, await this.fileEntry(candidatePath))
       this.indexFiles()
       this.index.set(candidatePath, '')
       this.notify({
@@ -490,7 +542,7 @@ export class Vault {
       await createFile(await locate(this.dir, targetPath), data)
 
       this.ownWrites.set(targetPath, hash(data))
-      this.entries.set(targetPath, { path: targetPath, kind: 'file' })
+      this.entries.set(targetPath, await this.fileEntry(targetPath))
       this.indexFiles()
 
       this.notify({
@@ -653,15 +705,14 @@ export class Vault {
         const oldEntry = this.entries.get(oldP)
         this.entries.delete(oldP)
         if (oldEntry) {
-          this.entries.set(newP, { path: newP, kind: oldEntry.kind })
+          // A move keeps the file's birth time and modification time.
+          this.entries.set(newP, { ...oldEntry, path: newP })
           if (oldEntry.kind === 'note') {
             this.index.move(oldP, newP)
             const ownHash = this.ownWrites.get(oldP)
             this.ownWrites.delete(oldP)
             if (ownHash) this.ownWrites.set(newP, ownHash)
           }
-        } else {
-          this.entries.set(newP, { path: newP, kind: kind(newP) })
         }
       }
       this.indexFiles()
@@ -829,7 +880,7 @@ export class Vault {
       }
       const added = !this.entries.has(clean)
       if (added) {
-        this.entries.set(clean, { path: clean, kind: kind(clean) })
+        this.entries.set(clean, await this.fileEntry(clean))
         this.indexFiles()
       }
       if (note) {
@@ -933,7 +984,7 @@ export class Vault {
       }
       const created = !this.entries.has(path)
       if (created) {
-        this.entries.set(path, { path, kind: 'note' })
+        this.entries.set(path, await this.fileEntry(path))
         this.indexFiles()
       }
       this.ownWrites.set(path, hash(bytes))

@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto'
-import { constants } from 'node:fs'
+import { constants, lstat, type Dirent } from 'node:fs'
 import { open, readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import {
   parseVaultPath,
   type ContentHash,
+  type FileTimes,
   type NoteVersion,
   type VaultEntry,
   type VaultPath
 } from '../core/ipc.ts'
+import { timesOf } from './vaultFs.ts'
 
 export function missing(error: unknown): boolean {
   return ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')
@@ -28,6 +30,27 @@ export function kind(name: string): 'note' | 'file' {
   return extname(name).toLowerCase() === '.md' ? 'note' : 'file'
 }
 
+// Null for a file that is gone. Uses the callback lstat: for 10,000 files, the one in fs/promises
+// takes twice as long.
+function timesAt(path: string): Promise<FileTimes | null> {
+  return new Promise((done, fail) =>
+    lstat(path, (error, stats) => {
+      if (!error) done(timesOf(stats))
+      else if (missing(error)) done(null)
+      else fail(error)
+    })
+  )
+}
+
+// The times of each file in a folder, read at once. Null for a folder, a link, or a file now gone.
+function folderTimes(dir: string, entries: Dirent[]): Promise<(FileTimes | null)[]> {
+  return Promise.all(
+    entries.map((entry) =>
+      entry.isFile() && !entry.name.startsWith('.') ? timesAt(join(dir, entry.name)) : null
+    )
+  )
+}
+
 export async function scanVault(root: string): Promise<Map<VaultPath, VaultEntry>> {
   const result = new Map<VaultPath, VaultEntry>()
   async function visit(dir: string, prefix: string): Promise<void> {
@@ -35,14 +58,16 @@ export async function scanVault(root: string): Promise<Map<VaultPath, VaultEntry
       if (!prefix || !missing(error)) throw error
       return []
     })
-    for (const entry of entries) {
+    const times = await folderTimes(dir, entries)
+    for (const [i, entry] of entries.entries()) {
       if (entry.name.startsWith('.')) continue
       const path = parseVaultPath(prefix + entry.name)
+      const at = times[i]
       if (entry.isDirectory()) {
         result.set(path, { path, kind: 'folder' })
         await visit(join(dir, entry.name), path + '/')
-      } else if (entry.isFile()) {
-        result.set(path, { path, kind: kind(path) })
+      } else if (at) {
+        result.set(path, { path, kind: kind(path), ...at })
       }
     }
   }
@@ -51,15 +76,17 @@ export async function scanVault(root: string): Promise<Map<VaultPath, VaultEntry
   const moteAttachments = join(root, '.mote', 'attachments')
   async function visitAttachments(dir: string, prefix: string): Promise<void> {
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
-    for (const entry of entries) {
+    const times = await folderTimes(dir, entries)
+    for (const [i, entry] of entries.entries()) {
       if (entry.name.startsWith('.')) continue
       try {
         const path = parseVaultPath(prefix + entry.name)
+        const at = times[i]
         if (entry.isDirectory()) {
           result.set(path, { path, kind: 'folder' })
           await visitAttachments(join(dir, entry.name), path + '/')
-        } else if (entry.isFile()) {
-          result.set(path, { path, kind: 'file' })
+        } else if (at) {
+          result.set(path, { path, kind: 'file', ...at })
         }
       } catch {
         // ignore invalid entries

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, openVault } from './app'
 
@@ -305,6 +305,64 @@ test('sidebar header supports search and sort actions', async () => {
     await sortBtn.click()
     await sortMenu.getByRole('menuitemradio', { name: '文件名（从 A 到 Z）' }).click()
     expect(await getItems()).toEqual(['a-note', 'm-note', 'z-note'])
+  } finally {
+    await app.close()
+  }
+})
+
+test('the file tree sorts by modified and created time, and a saved note moves up', async () => {
+  const info = test.info()
+  const vault = info.outputPath('time-sort-vault')
+  await mkdir(join(vault, 'y-folder'), { recursive: true })
+  await mkdir(join(vault, 'x-folder'))
+  // Each note's created and modified day, counted from ten days ago. On macOS, setting the
+  // modified time earlier than the birth time moves the birth time to it. So the first utimes
+  // sets the birth time, and the second moves the modified time forward.
+  const days: Record<string, [created: number, modified: number]> = {
+    a: [1, 8],
+    b: [4, 5],
+    c: [2, 3],
+    d: [3, 9]
+  }
+  const start = Date.now() / 1000 - 10 * 86400
+  for (const [name, [created, modified]] of Object.entries(days)) {
+    const file = join(vault, `${name}.md`)
+    await writeFile(file, `# ${name}\n`)
+    await utimes(file, start + created * 86400, start + created * 86400)
+    await utimes(file, start + modified * 86400, start + modified * 86400)
+  }
+
+  const app = await launch(info.outputPath('settings'))
+  try {
+    const window = await app.firstWindow()
+    await openVault(app, window, vault)
+    const items = window.getByRole('tree', { name: '文件树' }).getByRole('treeitem')
+    const sortBy = async (label: string): Promise<void> => {
+      await window.getByRole('button', { name: '更改排序方式' }).click()
+      await window
+        .getByRole('menu', { name: '排序选项' })
+        .getByRole('menuitemradio', { name: label })
+        .click()
+    }
+
+    // Folders come first, from A to Z, in every order.
+    await expect(items).toHaveText(['x-folder', 'y-folder', 'a', 'b', 'c', 'd'])
+    await sortBy('修改时间（从旧到新）')
+    await expect(items).toHaveText(['x-folder', 'y-folder', 'c', 'b', 'a', 'd'])
+    await sortBy('创建时间（从新到旧）')
+    await expect(items).toHaveText(['x-folder', 'y-folder', 'b', 'd', 'c', 'a'])
+    await sortBy('创建时间（从旧到新）')
+    await expect(items).toHaveText(['x-folder', 'y-folder', 'a', 'c', 'd', 'b'])
+    await sortBy('修改时间（从新到旧）')
+    await expect(items).toHaveText(['x-folder', 'y-folder', 'd', 'a', 'b', 'c'])
+
+    // Typing into the oldest note saves it, and the save makes it the newest.
+    await items.filter({ hasText: /^c$/ }).click()
+    await window.getByRole('textbox', { name: '编辑器' }).locator('.cm-line').first().click()
+    await window.keyboard.press('End')
+    await window.keyboard.type(' edited')
+    await expect.poll(() => readFile(join(vault, 'c.md'), 'utf8')).toBe('# c edited\n')
+    await expect(items).toHaveText(['x-folder', 'y-folder', 'c', 'd', 'a', 'b'])
   } finally {
     await app.close()
   }

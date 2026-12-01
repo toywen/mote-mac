@@ -21,7 +21,7 @@ async function openNote(log: Event[]): Promise<Workspace> {
     // Workspace reads only the daily notes settings of the vault config.
     getVault: async () => ({
       dir: '/vault',
-      entries: [{ path: NOTE, kind: 'note' }],
+      entries: [{ path: NOTE, kind: 'note', ctime: 0, mtime: 0 }],
       config: { daily: { folder: '', format: 'YYYY-MM-DD' } } as VaultInfo['config']
     }),
     readNote: async () => disk,

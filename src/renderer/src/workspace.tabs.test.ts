@@ -6,9 +6,9 @@ describe('Workspace tab batch closing', () => {
   const mockVault: VaultInfo = {
     dir: '/test-vault',
     entries: [
-      { path: 'a.md' as VaultPath, kind: 'note' },
-      { path: 'b.md' as VaultPath, kind: 'note' },
-      { path: 'c.md' as VaultPath, kind: 'note' }
+      { path: 'a.md' as VaultPath, kind: 'note', ctime: 0, mtime: 0 },
+      { path: 'b.md' as VaultPath, kind: 'note', ctime: 0, mtime: 0 },
+      { path: 'c.md' as VaultPath, kind: 'note', ctime: 0, mtime: 0 }
     ],
     config: {
       useMarkdownLinks: false,

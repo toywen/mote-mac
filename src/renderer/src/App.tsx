@@ -15,12 +15,20 @@ import {
   Sparkles,
   X
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { EditorView } from '@codemirror/view'
 import { AssistantPane } from './AssistantPane'
 import { CreateVaultModal } from './CreateVaultModal'
 import { FileTree, type FileTreeHandle } from './FileTree'
-import { type SortOrder } from './tree'
+import { parseSortOrder, type SortOrder } from './tree'
 import { nextFont, type FontMode } from '../../core/ipc'
 import type { SyncStatusView } from '../../core/ipc'
 import { groupHits } from '../../core/hits'
@@ -48,6 +56,15 @@ const DEFAULT_SIDEBAR_WIDTH = 248
 const MIN_SIDEBAR_WIDTH = 180
 const MAX_SIDEBAR_WIDTH = 460
 const SIDEBAR_WIDTH_KEY = 'mote.sidebar-width'
+// Obsidian's labels, with 修改时间 where Obsidian says 编辑时间.
+const sortLabels: Record<SortOrder, string> = {
+  'name-asc': '文件名（从 A 到 Z）',
+  'name-desc': '文件名（从 Z 到 A）',
+  'mtime-desc': '修改时间（从新到旧）',
+  'mtime-asc': '修改时间（从旧到新）',
+  'ctime-desc': '创建时间（从新到旧）',
+  'ctime-asc': '创建时间（从旧到新）'
+}
 
 function clampSidebarWidth(width: number): number {
   const maxAllowed =
@@ -119,9 +136,9 @@ function App(): React.JSX.Element {
     return false
   })
   const [fontMode, setFontMode] = useState<FontMode>('kai')
-  const [sortOrder, setSortOrder] = useState<SortOrder>(() => {
-    return (localStorage.getItem('mote.sort-order') as SortOrder) || 'name-asc'
-  })
+  const [sortOrder, setSortOrder] = useState<SortOrder>(() =>
+    parseSortOrder(localStorage.getItem('mote.sort-order'))
+  )
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     const saved = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
     return Number.isFinite(saved) && saved >= MIN_SIDEBAR_WIDTH
@@ -462,29 +479,32 @@ function App(): React.JSX.Element {
       fileTreeRef.current?.reveal(doc.path)
     }
   }
-  const sortOptions = (
-    [
-      ['name-asc', '文件名（从 A 到 Z）'],
-      ['name-desc', '文件名（从 Z 到 A）']
-    ] as const
-  ).map(([order, label]) => (
-    <li role="none" key={order}>
-      <button
-        type="button"
-        role="menuitemradio"
-        aria-checked={sortOrder === order}
-        className={`context-menu-item ${sortOrder === order ? 'is-active' : ''}`}
-        onClick={() => handleSortChange(order)}
-      >
-        <Check
-          size={13}
-          strokeWidth={2}
-          style={{ visibility: sortOrder === order ? 'visible' : 'hidden' }}
-        />
-        <span>{label}</span>
-      </button>
-    </li>
-  ))
+  // Obsidian's file explorer menu, in its order and groups.
+  const sortOptions = (Object.entries(sortLabels) as [SortOrder, string][]).map(
+    ([order, label]) => (
+      <Fragment key={order}>
+        {(order === 'mtime-desc' || order === 'ctime-desc') && (
+          <li className="context-menu-separator" role="separator" />
+        )}
+        <li role="none">
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={sortOrder === order}
+            className={`context-menu-item ${sortOrder === order ? 'is-active' : ''}`}
+            onClick={() => handleSortChange(order)}
+          >
+            <Check
+              size={13}
+              strokeWidth={2}
+              style={{ visibility: sortOrder === order ? 'visible' : 'hidden' }}
+            />
+            <span>{label}</span>
+          </button>
+        </li>
+      </Fragment>
+    )
+  )
 
   return (
     <div
@@ -557,11 +577,7 @@ function App(): React.JSX.Element {
                   <button
                     className={`icon-button in-more ${sortMenuPos ? 'is-active' : ''}`}
                     type="button"
-                    title={
-                      sortOrder === 'name-asc'
-                        ? '排序方式：文件名（从 A 到 Z）'
-                        : '排序方式：文件名（从 Z 到 A）'
-                    }
+                    title={`排序方式：${sortLabels[sortOrder]}`}
                     aria-label="更改排序方式"
                     aria-haspopup="menu"
                     aria-expanded={Boolean(sortMenuPos)}
