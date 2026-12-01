@@ -846,7 +846,9 @@ export function verify(names: string[]): void {
   describe.skipIf(env.SURVEY)('open note save state machine, every order of events', () => {
     for (const scenario of chosen) {
       const title = scenario.bug ? `${scenario.bug}: ${scenario.name}` : scenario.name
-      it(title, { timeout: 60_000 }, async () => {
+      // The largest scenario has 27483 states: 18 s alone on a 2018 Intel Mac, and up to 61 s on
+      // an Intel CI runner beside other test files.
+      it(title, { timeout: 120_000 }, async () => {
         const result = await check(scenario)
         const story = result.trace.map((line, i) => `${i + 1}. ${line}`).join('\n')
         expect(result.violation ? `${result.violation}\n${story}` : null).toBeNull()
