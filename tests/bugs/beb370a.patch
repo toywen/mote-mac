@@ -1,32 +1,30 @@
 diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
-index 47785ae..8b35cbe 100644
+index 0893535..92608b2 100644
 --- a/src/renderer/src/assets/main.css
 +++ b/src/renderer/src/assets/main.css
-@@ -791,11 +791,8 @@ svg.lucide {
-   background: var(--hover);
- }
- 
--/* When the sidebar is too narrow for the buttons beside a readable name, they move to a row of
--   their own. */
+@@ -847,7 +847,6 @@ svg.lucide {
+    the ⋯ menu. In a window too narrow even for that, the buttons left move to a row of their own. */
  .vault-header {
    display: flex;
 -  flex-wrap: wrap;
    align-items: center;
    justify-content: space-between;
    padding: 6px 8px 6px;
-@@ -807,9 +804,8 @@ svg.lucide {
-   display: inline-flex;
+@@ -870,11 +869,8 @@ svg.lucide {
    align-items: center;
    gap: 6px;
--  /* The seal, the chevron, the gaps and the padding take 56px; 40px more shows the name's start. */
+   /* The seal, the chevron, the gaps and the padding take 56px; 40px more shows the name's start. */
 -  min-width: 96px;
--  flex: 1 1 96px;
+-  /* It hugs the name, so its hover patch ends where the name ends. At its widest it takes what the
+-     buttons and the 4px gap leave, so they go to a row of their own only when even 96px is left. */
+-  flex: 0 1 auto;
+-  max-width: calc(100% - 118px);
 +  min-width: 0;
 +  flex: 1;
    height: 28px;
    padding: 0 6px;
    border: 0;
-@@ -881,7 +877,6 @@ svg.lucide {
+@@ -947,7 +943,6 @@ svg.lucide {
    align-items: center;
    gap: 1px;
    flex-shrink: 0;
@@ -34,3 +32,22 @@ index 47785ae..8b35cbe 100644
    opacity: 0;
    transition: opacity 200ms ease;
  }
+@@ -974,18 +969,6 @@ svg.lucide {
+   display: none;
+ }
+ 
+-/* 214px fits the name's 96px, the gap and the five buttons with 1px between them. */
+-@container (width < 214px) {
+-  .vault-actions .in-more {
+-    display: none;
+-  }
+-  .vault-actions .vault-more {
+-    display: inline-flex;
+-  }
+-  .vault-switcher-trigger {
+-    max-width: calc(100% - 49px);
+-  }
+-}
+ 
+ .tree-input {
+   flex: 1;

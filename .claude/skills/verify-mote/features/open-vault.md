@@ -27,7 +27,7 @@ Preconditions:
 - **Open.** Answer the dialog, then click the button. Run `$V dialog-answer --path {vault}` and `$V click --role button --name 打开笔记库`. Then `$V wait --role tree --name 文件树` succeeds.
 - **List.** Read the tree. Run `$V snapshot --out tree-list`. It shows `欢迎`, `CRLF笔记`, `带BOM`, `无结尾换行` and the collapsed folders `项目` and `附件`. Expand `附件` to see `图片.png`. The tree skips `.隐藏` and `.obsidian`.
 - **Fold and unfold.** Run `$V click --role treeitem --name 项目 --exact`. `计划` appears. Click `项目` again to fold it.
-- **Toggle the sidebar.** Click the `收起文件树` button in the editor header, then wait for the tree to be hidden. Click `展开文件树` to restore the sidebar and its open folders.
+- **Toggle the sidebar.** Click the `收起文件树` button at the right end of the sidebar's top strip, then wait for the tree to be hidden. Click `展开文件树` to restore the sidebar and its open folders.
 - **Open note.** Click a note. Run `$V click --role treeitem --name 欢迎 --exact`. Then `$V read --role textbox --name 编辑器` contains `这是 mote 的验证笔记库。`.
 - **Open every note.** Run `$V walk-notes --out opened-notes`. It expands folders containing notes, compares visible note paths with the copied vault, and waits for the matching editor after each click.
 - **Reopen.** Run the Electron test named `edits preserve source bytes, save on navigation and quit, and the vault reopens`. It quits and launches again with the same isolated settings directory.
