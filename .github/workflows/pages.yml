@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'website/**'
+      - 'tools/verify-landing.mjs'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -23,6 +24,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # A page whose download buttons or demo break is not deployed. Playwright alone, not npm ci,
+      # because the app's dependencies download Electron.
+      - name: Click through the page in Chromium
+        run: |
+          mkdir -p /tmp/verify
+          cp tools/verify-landing.mjs /tmp/verify/
+          cd /tmp/verify
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund playwright@1.65.1
+          npx playwright install --with-deps chromium
+          node verify-landing.mjs "$GITHUB_WORKSPACE/website/index.html"
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

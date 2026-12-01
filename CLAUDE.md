@@ -54,6 +54,10 @@ node tools/obsidian-export.mjs <copy>       # Obsidian's resolvedLinks for a vau
 node tools/compare-links.mjs <copy>...      # mote's link resolution vs that export; --bench N times it
 node tools/sync-sim.mjs                     # two simulated devices sync through a local mote-sync server (build ../mote-sync first)
 node tools/update-sync-protocol.mjs         # rebuild ../mote-sync's protocol into vendor/, then npm install
+node tools/verify-landing.mjs              # click through website/index.html in Chromium; offline, about 30 s
+node tools/landing-audit.mjs <a.html> <b.html>   # compare landing pages: downloads, axe, layout, keyboard; needs axe-core
+node tools/verify-landing.mjs              # click through website/index.html in Chromium; offline, about 30 s
+node tools/landing-audit.mjs <a.html> <b.html>   # compare landing pages: downloads, axe, layout, keyboard; needs axe-core
 ```
 
 ## Architecture

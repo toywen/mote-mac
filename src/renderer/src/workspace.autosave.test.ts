@@ -18,11 +18,11 @@ type Event = { kind: 'key' | 'save'; at: number; text: string }
 async function openNote(log: Event[]): Promise<Workspace> {
   let disk = version('a')
   const mote: Partial<MoteApi> = {
-    // Workspace never reads the vault config.
+    // Workspace reads only the daily notes settings of the vault config.
     getVault: async () => ({
       dir: '/vault',
       entries: [{ path: NOTE, kind: 'note' }],
-      config: {} as VaultInfo['config']
+      config: { daily: { folder: '', format: 'YYYY-MM-DD' } } as VaultInfo['config']
     }),
     readNote: async () => disk,
     writeNote: async (_dir, _path, text, baseHash) => {

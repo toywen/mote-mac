@@ -55,32 +55,46 @@ const numeric: Record<string, (day: Date) => string> = {
   GGGG: (d) => pad(isoWeek(d).year, 4)
 }
 
-// A date formatted as moment.js would, or null when the format uses a token mote does not format.
-export function formatDate(format: string, day: Date): string | null {
-  let out = ''
+// The format as a function of the day, or null when it uses a token mote does not format.
+function compile(format: string): ((day: Date) => string) | null {
+  const parts: (string | ((day: Date) => string))[] = []
   for (const [, bracket, escaped, match] of format.matchAll(tokens)) {
-    if (bracket !== undefined) out += bracket
-    else if (escaped || (match.length === 1 && !singleTokens.has(match))) out += match
+    if (bracket !== undefined) parts.push(bracket)
+    else if (escaped || (match.length === 1 && !singleTokens.has(match))) parts.push(match)
     else {
       const write = numeric[match]
       if (!write) return null
-      out += write(day)
+      parts.push(write)
     }
   }
-  return out
+  return (day) => parts.map((part) => (typeof part === 'string' ? part : part(day))).join('')
 }
 
-// Where Obsidian's daily notes plugin keeps the note for a day. Null when mote cannot name it the
-// way Obsidian does, so it never makes a note Obsidian would not find.
-export function dailyNotePath(config: DailyConfig, day: Date): VaultPath | null {
-  const name = formatDate(config.format || 'YYYY-MM-DD', day)
+// A date formatted as moment.js would, or null when the format uses a token mote does not format.
+export function formatDate(format: string, day: Date): string | null {
+  return compile(format)?.(day) ?? null
+}
+
+// Names the daily note of a day as Obsidian's daily notes plugin does. Null when mote cannot
+// name it the way Obsidian does, so it never makes a note Obsidian would not find.
+function dailyNamer(config: DailyConfig): ((day: Date) => VaultPath) | null {
+  const name = compile(config.format || 'YYYY-MM-DD')
   if (!name) return null
   const folder = config.folder.replace(/^\/+|\/+$/g, '')
+  const namer = (day: Date): VaultPath =>
+    `${folder ? `${folder}/` : ''}${name(day)}.md` as VaultPath
+  // Tokens only write digits, so a path that is valid for one day is valid for every day.
   try {
-    return parseVaultPath(`${folder ? `${folder}/` : ''}${name}.md`)
+    parseVaultPath(namer(new Date(2000, 0, 1)))
   } catch {
     return null
   }
+  return namer
+}
+
+// Where Obsidian's daily notes plugin keeps the note for a day, or null as dailyNamer says.
+export function dailyNotePath(config: DailyConfig, day: Date): VaultPath | null {
+  return dailyNamer(config)?.(day) ?? null
 }
 
 // The latest daily note in the days before day, looking back at most `days` days.
@@ -90,10 +104,15 @@ export function previousDailyNote(
   day: Date,
   days = 366
 ): VaultPath | null {
-  const known = new Set(notes)
+  const name = dailyNamer(config)
+  if (!name) return null
+  // A format with tokens names every note with digits, so a vault with no such note has no
+  // daily note, and the walk back is skipped.
+  const digits = /\d/.test(name(day))
+  const known = new Set([...notes].filter((note) => !digits || /\d/.test(note)))
+  if (known.size === 0) return null
   for (let back = 1; back <= days; back++) {
-    const earlier = new Date(day.getFullYear(), day.getMonth(), day.getDate() - back)
-    const path = dailyNotePath(config, earlier)
+    const path = name(new Date(day.getFullYear(), day.getMonth(), day.getDate() - back))
     if (path === null) return null
     if (known.has(path)) return path
   }

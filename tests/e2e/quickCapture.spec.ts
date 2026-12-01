@@ -184,3 +184,31 @@ test('mote still quits when its last window closes, after the 随手记 panel wa
     await app.close().catch(() => {})
   }
 })
+
+test('随手记 into today’s note while the window shows it pending: the note is made, and the window shows it', async () => {
+  const info = test.info()
+  const vault = info.outputPath('vault')
+  const note = await dailyVault(vault)
+  const app = await launch(info.outputPath('settings'))
+  try {
+    const window = await app.firstWindow()
+    await openVault(app, window, vault)
+    // The vault keeps daily notes, so the window opens on today's, pending: nothing on disk yet.
+    const editor = window.getByRole('textbox', { name: '编辑器' })
+    await expect(editor).toHaveAttribute('data-note-path', `日记/${dayName(today)}.md`)
+    await expect(window.getByText('写下第一个字后新建')).toBeVisible()
+    expect(await read(note)).toBe('')
+
+    const panel = await openPanel(app)
+    const box = panel.getByRole('textbox', { name: '随手记' })
+    await expect.poll(() => panelShown(app)).toBe(true)
+    await box.fill('把阳台的花搬进屋')
+    await box.press('Enter')
+
+    await expect.poll(() => read(note)).toBe('### 生活\n\n把阳台的花搬进屋\n\n### 工作\n')
+    await expect(editor).toContainText('把阳台的花搬进屋')
+    await expect(window.getByText('写下第一个字后新建')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})

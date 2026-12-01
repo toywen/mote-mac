@@ -957,13 +957,16 @@ export class Vault {
       const bytes = Buffer.from(text, 'utf8')
       const nextHash = hash(bytes)
       try {
-        const full = await this.filePath(path)
         if (baseHash === null) {
-          await createFile(full, bytes)
+          // A note that is not on disk yet, such as today's daily note, is created with the text
+          // you typed, after its missing folders. A file already there is a conflict.
+          await this.folder(path.slice(0, Math.max(path.lastIndexOf('/'), 0)))
+          await createFile(await this.filePath(path), bytes)
           this.ownWrites.set(path, nextHash)
           this.index.set(path, text)
           return { ok: true, hash: nextHash }
         }
+        const full = await this.filePath(path)
         const file = await openExisting(full, 'readWrite')
         try {
           const before = await file.stat()
