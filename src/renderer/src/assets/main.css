@@ -720,49 +720,6 @@ html[data-theme='dark'] .tab-close:hover {
   font-weight: 600;
 }
 
-/* 面包屑导航样式 */
-.editor-heading {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: normal;
-  margin: 0;
-}
-
-.crumb-wrap {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.crumb-seg {
-  color: var(--muted);
-  border-radius: 4px;
-  padding: 1px 3px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  transition: color 120ms ease;
-}
-
-.crumb-sep {
-  color: var(--t3);
-  opacity: 0.6;
-  font-size: 11px;
-}
-
-.crumb-active {
-  color: var(--text);
-  font-weight: 600;
-  padding: 1px 4px;
-  border-radius: 4px;
-}
-
 button {
   font-family: var(--font-hei);
   font-size: 13px;
@@ -787,15 +744,11 @@ svg.lucide {
   flex-shrink: 0;
 }
 
-.icon-button,
-.open-button {
+.icon-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-}
-
-.icon-button {
   flex-shrink: 0;
   width: 26px;
   height: 26px;
@@ -824,23 +777,6 @@ svg.lucide {
 .icon-button.is-active {
   color: var(--text);
   background: var(--selected);
-}
-
-.open-button {
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  background: var(--sidebar);
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  transition: all 140ms ease;
-}
-
-.open-button:hover {
-  border-color: var(--accent);
-  background: var(--hover);
 }
 
 /* When the sidebar is too narrow for the buttons beside a readable name, all but 新建笔记 go into

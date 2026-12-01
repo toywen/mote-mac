@@ -56,8 +56,6 @@ node tools/sync-sim.mjs                     # two simulated devices sync through
 node tools/update-sync-protocol.mjs         # rebuild ../mote-sync's protocol into vendor/, then npm install
 node tools/verify-landing.mjs              # click through website/index.html in Chromium; offline, about 30 s
 node tools/landing-audit.mjs <a.html> <b.html>   # compare landing pages: downloads, axe, layout, keyboard; needs axe-core
-node tools/verify-landing.mjs              # click through website/index.html in Chromium; offline, about 30 s
-node tools/landing-audit.mjs <a.html> <b.html>   # compare landing pages: downloads, axe, layout, keyboard; needs axe-core
 ```
 
 ## Architecture
