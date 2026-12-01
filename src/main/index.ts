@@ -58,6 +58,7 @@ import { syncServerOf } from './syncServer'
 import { authenticate, type AuthSession } from './syncAuth'
 import { registerUpdaterIpc, Updater } from './updater'
 import { buildApplicationMenu } from './menu'
+import { setupCapture } from './capture'
 import { aiBaseUrlOf, buildMessages, envKey, MAX_SOURCE_CHARS, streamChat, type Source } from './ai'
 import { dailyNotesIn, localDate, resolveScopePaths } from '../core/ai'
 
@@ -76,8 +77,12 @@ const vaults = new Map<string, Vault>()
 const syncControllers = new Map<string, SyncController>()
 const vaultDirByWebContentsId = new Map<number, string>()
 const closingWindowIds = new Set<number>()
+// When each window last took focus, by webContents id. 随手记 writes to the vault of the latest.
+const focusedAt = new Map<number, number>()
+let focusCount = 0
 let choosingVault = false
 let quitting = false
+let capture: ReturnType<typeof setupCapture> | null = null
 
 // Standard, so a mote-file URL has a host and a path. Secure, so the window's images and videos
 // from it are not mixed content. Stream and supportFetchAPI allow video playback and streaming.
@@ -103,6 +108,66 @@ function currentVault(dir: string): Vault {
 let currentFont: FontMode = 'kai'
 
 const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#1c1b18' : '#fcfbf8')
+
+// A window shows only mote's own pages, since a page it navigates to would get window.mote.
+function guardNavigation(contents: WebContents): void {
+  contents.setWindowOpenHandler((details) => {
+    if (isAllowedExternal(details.url)) void shell.openExternal(details.url)
+    return { action: 'deny' }
+  })
+  contents.on('will-frame-navigate', (event) => {
+    if (event.isMainFrame) return
+    const url = event.url
+    if (url.startsWith('mote-file:')) return
+    if (isAllowedExternal(url)) {
+      event.preventDefault()
+      void shell.openExternal(url)
+    }
+  })
+  contents.on('will-navigate', (event, url) => {
+    if (url.split('#')[0] !== contents.getURL().split('#')[0]) event.preventDefault()
+  })
+}
+
+// The windows showing a vault, the most recently focused first.
+function windowsByFocus(): { win: BrowserWindow; dir: string }[] {
+  return [...windows]
+    .filter((win) => !win.isDestroyed() && vaultDirByWebContentsId.has(win.webContents.id))
+    .map((win) => ({ win, dir: vaultDirByWebContentsId.get(win.webContents.id)! }))
+    .sort(
+      (a, b) =>
+        (focusedAt.get(b.win.webContents.id) ?? 0) - (focusedAt.get(a.win.webContents.id) ?? 0)
+    )
+}
+
+// 随手记 writes to the vault of the window you used last. With none, to the vault mote opened last.
+async function captureVault(): Promise<Vault | null> {
+  for (const { dir } of windowsByFocus()) {
+    const vault = vaults.get(dir)
+    if (vault) return vault
+  }
+  const last = await readSettings().then(
+    (settings) => settings.lastVault,
+    () => undefined
+  )
+  if (typeof last !== 'string' || !last) return null
+  return getOrOpenVault(last).catch(() => null)
+}
+
+// Brings forward the vault's window, or opens one, and has it open today's daily note.
+function openToday(vault: Vault): void {
+  const shown = windowsByFocus().find(({ dir }) => dir === vault.dir)?.win
+  if (shown) {
+    if (shown.isMinimized()) shown.restore()
+    shown.show()
+    shown.focus()
+    shown.webContents.send(channels.menuAction, 'open-today')
+    return
+  }
+  void createWindow(vault.dir).then((win) =>
+    win.once('ready-to-show', () => win.webContents.send(channels.menuAction, 'open-today'))
+  )
+}
 
 async function getOrOpenVault(dir: string): Promise<Vault> {
   // The vault is keyed by its real path, as Vault.open resolves it, so every lookup agrees.
@@ -755,6 +820,7 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
   if (initialVaultDir) {
     vaultDirByWebContentsId.set(webContentsId, initialVaultDir)
   }
+  mainWindow.on('focus', () => focusedAt.set(webContentsId, ++focusCount))
 
   mainWindow.on('close', (event) => {
     if (
@@ -772,9 +838,15 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
   mainWindow.on('closed', () => {
     closingWindowIds.delete(windowId)
     windows.delete(mainWindow)
+    focusedAt.delete(webContentsId)
     const dir = vaultDirByWebContentsId.get(webContentsId)
     vaultDirByWebContentsId.delete(webContentsId)
     if (dir) releaseVaultIfUnused(dir)
+    // The hidden panel is a window too. Without this, mote would no longer quit with its last window.
+    if (windows.size === 0) {
+      capture?.close()
+      capture = null
+    }
     if (quitting && windows.size === 0) app.quit()
   })
 
@@ -785,22 +857,7 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
   mainWindow.on('leave-full-screen', sendFullScreen)
   mainWindow.webContents.on('did-finish-load', sendFullScreen)
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    if (isAllowedExternal(details.url)) void shell.openExternal(details.url)
-    return { action: 'deny' }
-  })
-  mainWindow.webContents.on('will-frame-navigate', (event) => {
-    if (event.isMainFrame) return
-    const url = event.url
-    if (url.startsWith('mote-file:')) return
-    if (isAllowedExternal(url)) {
-      event.preventDefault()
-      void shell.openExternal(url)
-    }
-  })
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (url.split('#')[0] !== mainWindow.webContents.getURL().split('#')[0]) event.preventDefault()
-  })
+  guardNavigation(mainWindow.webContents)
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -826,13 +883,23 @@ app.whenReady().then(async () => {
     // An unavailable vault can be selected again in the window.
   }
   Menu.setApplicationMenu(
-    buildApplicationMenu((targetWin) => {
-      const win =
-        (targetWin instanceof BrowserWindow ? targetWin : null) ?? BrowserWindow.getFocusedWindow()
-      const targetDir = win ? vaultDirByWebContentsId.get(win.webContents.id) : undefined
-      void createWindow(targetDir)
-    })
+    buildApplicationMenu(
+      (targetWin) => {
+        const win =
+          (targetWin instanceof BrowserWindow ? targetWin : null) ??
+          BrowserWindow.getFocusedWindow()
+        const targetDir = win ? vaultDirByWebContentsId.get(win.webContents.id) : undefined
+        void createWindow(targetDir)
+      },
+      () => capture?.toggle()
+    )
   )
+  capture = setupCapture({
+    pickVault: captureVault,
+    openToday,
+    guard: guardNavigation,
+    background: windowBackground
+  })
   registerUpdaterIpc()
   protocol.handle(fileScheme, (request) => {
     const focused = BrowserWindow.getFocusedWindow()

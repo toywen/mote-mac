@@ -20,7 +20,10 @@ function sendAction(action: MenuAction, win?: BaseWindow | null): void {
   }
 }
 
-export function buildApplicationMenu(onCreateWindow?: (win?: BaseWindow | null) => void): Menu {
+export function buildApplicationMenu(
+  onCreateWindow?: (win?: BaseWindow | null) => void,
+  onQuickCapture?: () => void
+): Menu {
   const isMac = process.platform === 'darwin'
 
   const template: MenuItemConstructorOptions[] = [
@@ -114,6 +117,12 @@ export function buildApplicationMenu(onCreateWindow?: (win?: BaseWindow | null) 
           click: (_item, win) => {
             if (onCreateWindow) onCreateWindow(win)
           }
+        },
+        // No accelerator: Control+Alt+N is a global shortcut, and a menu one too would toggle twice.
+        {
+          id: 'quick-capture',
+          label: '随手记',
+          click: () => onQuickCapture?.()
         },
         {
           label: '快速打开...',
