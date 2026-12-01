@@ -39,7 +39,7 @@
     "lucide": "^1.77.0",
     "lucide-react": "^1.76.0",
     "mermaid": "^12.3.0",
-    "mote-sync-protocol": "file:vendor/mote-sync-protocol-0.1.0.tgz",
+    "mote-sync-protocol": "file:vendor/mote-sync-protocol-0.2.0.tgz",
     "ws": "^8.23.0",
     "yaml": "^2.9.1"
   },

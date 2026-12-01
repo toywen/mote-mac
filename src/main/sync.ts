@@ -3,15 +3,17 @@ import {
   asVaultPath,
   isVaultPath,
   mergeText,
+  nextTimes,
   ProtocolError,
   type Change,
   type CommitResult,
   type ContentHash,
   type Seq,
   type ServerMessage,
+  type Times,
   type VaultPath
 } from 'mote-sync-protocol'
-import type { ContentHash as DiskHash, VaultPath as DiskPath } from '../core/ipc.ts'
+import type { ContentHash as DiskHash, VaultPath as DiskPath, FileTimes } from '../core/ipc.ts'
 import { sourceText } from '../core/text.ts'
 import { kind } from './notes.ts'
 import { createRemote, RemoteError, type Remote, type RemoteSocket } from './syncRemote.ts'
@@ -35,7 +37,10 @@ export type SyncStatus = {
   lastError?: string
 }
 
-export type SyncVault = Pick<Vault, 'listFiles' | 'readFile' | 'writeFile' | 'trash' | 'subscribe'>
+export type SyncVault = Pick<
+  Vault,
+  'listFiles' | 'readFile' | 'readWithTimes' | 'writeFile' | 'trash' | 'subscribe'
+>
 
 export interface SyncOptions {
   vault: SyncVault
@@ -147,11 +152,54 @@ class Lane {
 /** The `waiting` key for "scan the whole vault". Not a vault path, so it cannot clash with one. */
 const RESCAN = ''
 
+const NO_TIMES: Times = { ctime: null, mtime: null }
+
+/** A live file as the service keeps it. */
+type ServerFile = { hash: ContentHash; seq: Seq } & Times
+/** A file as it is on this device's disk. */
+type LocalFile = { bytes: Buffer; times: FileTimes }
+
+/** This file's times as the protocol takes them. A time the disk does not know is null. */
+function wire(times: FileTimes): Times {
+  return {
+    ctime: times.ctime > 0 ? times.ctime : null,
+    mtime: times.mtime > 0 ? times.mtime : null
+  }
+}
+
+/** Whether a file with the service's bytes would give the service a missing or an earlier time. */
+export function improves(server: ServerFile, local: FileTimes): boolean {
+  const next = nextTimes(server, { hash: server.hash, ...wire(local) })
+  return next.ctime !== server.ctime || next.mtime !== server.mtime
+}
+
+/**
+ * The times that make a file show the service's, or null when it already does. They follow what
+ * `Vault.writeFile` can do: the 创建时间 only moves earlier, and the 修改时间 is never before it.
+ */
+export function timesToSet(server: Times, local: FileTimes): FileTimes | null {
+  if (server.ctime === null && server.mtime === null) return null
+  const ctime = Math.min(server.ctime ?? local.ctime, local.ctime)
+  const mtime = Math.max(server.mtime ?? local.mtime, ctime)
+  return ctime === local.ctime && mtime === local.mtime ? null : { ctime, mtime }
+}
+
+/** The times for a file written with the service's bytes. A time it does not know is now. */
+function timesOfDownload(server: Times): FileTimes | undefined {
+  if (server.ctime === null && server.mtime === null) return undefined
+  const now = Date.now()
+  return { ctime: server.ctime ?? now, mtime: server.mtime ?? now }
+}
+
 const sha256 = (bytes: Buffer): ContentHash =>
   createHash('sha256').update(bytes).digest('hex') as ContentHash
 const disk = (path: VaultPath): DiskPath => path as string as DiskPath
 const diskHash = (hash: ContentHash): DiskHash => hash as string as DiskHash
 const isNote = (path: string): boolean => kind(path) === 'note'
+
+function sameTimes(a: Times, b: Times): boolean {
+  return a.ctime === b.ctime && a.mtime === b.mtime
+}
 
 function decode(bytes: Buffer): string | null {
   try {
@@ -202,6 +250,8 @@ export class Sync {
     attachment: new Lane(ATTACHMENT_CONCURRENCY)
   }
   private allowDeletions = false
+  /** Whether the service keeps file times. Only then does this device commit times on their own. */
+  private keepsTimes = false
 
   /** The highest seq fetched. `state.seq` trails it until those changes are on disk. */
   private cursor = 0 as Seq
@@ -299,7 +349,8 @@ export class Sync {
     this.pulls.length = 0
     this.emit()
     try {
-      const { vaults } = await this.remote.listVaults()
+      const { vaults, fileTimes } = await this.remote.listVaults()
+      this.keepsTimes = fileTimes
       if (!vaults.some((vault) => vault.id === this.config.vaultId)) {
         throw new RemoteError(403, `同步服务上没有笔记库 ${this.config.vaultId}`, 'forbidden')
       }
@@ -499,7 +550,7 @@ export class Sync {
     for (const file of files) {
       present.add(file.path)
       const path = file.path as string
-      if (isVaultPath(path) && (file.hash as string) !== this.state.files[path]?.hash) {
+      if (isVaultPath(path) && this.differs(path, file.hash as string, file.times)) {
         this.enqueue(gen, path, () => this.push(path))
       }
     }
@@ -513,48 +564,105 @@ export class Sync {
     for (const path of gone) this.enqueue(gen, path, () => this.push(path, true))
   }
 
+  /** Whether a file on disk needs a push: other bytes than the state table's, or times to give. */
+  private differs(path: VaultPath, hash: string, times: FileTimes): boolean {
+    const known = this.state.files[path]
+    if (hash !== known?.hash) return true
+    return this.keepsTimes && improves({ ...known, hash: known.hash }, times)
+  }
+
   /**
    * Uploads the file if it differs from the state table. Content goes up first, unless the
    * service can already use it, then the commit. A deletion is committed only when a scan
-   * approved it (`mayDelete`); otherwise a missing file asks for that scan.
+   * approved it (`mayDelete`); otherwise a missing file asks for that scan. Unchanged bytes
+   * still go up as times when the service lacks one or this file's is earlier.
    */
   private async push(path: VaultPath, mayDelete = false, attempt = 0): Promise<void> {
-    const bytes = await this.vault.readFile(disk(path))
-    const local = bytes && sha256(bytes)
+    const file = await this.vault.readWithTimes(disk(path))
+    const local = file && sha256(file.bytes)
     const known = this.state.files[path]
-    if (local === (known?.hash ?? null)) return
+    if (local === (known?.hash ?? null)) {
+      if (!file || !known?.hash) return
+      const server = { ...known, hash: known.hash }
+      if (this.keepsTimes && improves(server, file.times)) await this.settle(path, server, file)
+      return
+    }
     let result: CommitResult
-    if (bytes === null || local === null) {
+    let times = NO_TIMES
+    if (file === null || local === null) {
       if (!mayDelete) return this.queueFlush(true)
       result = await this.remote.commit({ path, baseSeq: known!.seq, deleted: true, hash: null })
     } else {
-      if (!(await this.remote.head(local))) await this.remote.putBlob(local, bytes)
+      if (!(await this.remote.head(local))) await this.remote.putBlob(local, file.bytes)
       const baseSeq = known?.seq ?? (0 as Seq)
-      result = await this.remote.commit({ path, baseSeq, deleted: false, hash: local })
+      const mine = wire(file.times)
+      result = await this.remote.commit({ path, baseSeq, deleted: false, hash: local, ...mine })
+      const stored = known?.hash ? { ...known, hash: known.hash } : null
+      if (this.keepsTimes) times = nextTimes(stored, { hash: local, ...mine })
     }
-    if (result.ok) return this.record(path, local, result.seq)
+    if (result.ok) return this.record(path, local, result.seq, times)
     // The protocol's retry rule: the service already has exactly this, an earlier answer was lost.
+    // Its times are not known here; that change arrives with them.
     if (result.conflict.hash === local) return this.record(path, local, result.conflict.seq)
     if (attempt >= 3) throw new Error(`提交了 ${attempt + 1} 次都和别的设备冲突`)
-    await this.merge(path, result.conflict, attempt + 1)
+    await this.merge(path, { ...result.conflict, ...NO_TIMES }, attempt + 1)
   }
 
-  /** One change from the service. Unchanged here since the last sync: take theirs. Else merge. */
+  /**
+   * One change from the service. The same bytes here: settle the times. Unchanged here since the
+   * last sync: take theirs. Else merge. A change this device already has comes again after a
+   * commit of its own or a table from before times; it only matters when its times are news.
+   */
   private async apply(change: Change): Promise<void> {
     const { path } = change
     const known = this.state.files[path]
-    if (known && known.seq >= change.seq) return
-    const bytes = await this.vault.readFile(disk(path))
-    const local = bytes && sha256(bytes)
-    if (local === change.hash) return this.record(path, change.hash, change.seq)
-    if (local !== (known?.hash ?? null)) return this.merge(path, change)
+    if (known && known.seq > change.seq) return
+    const seen = known?.seq === change.seq
+    if (seen && (change.deleted || sameTimes(known, change))) return
+    const file = await this.vault.readWithTimes(disk(path))
+    const local = file && sha256(file.bytes)
+    if (local === change.hash) {
+      return change.deleted ? this.record(path, null, change.seq) : this.settle(path, change, file!)
+    }
+    const remote = change.deleted ? { hash: null, seq: change.seq, ...NO_TIMES } : change
+    // The bytes here moved on after that change, and their own push follows.
+    if (seen) return this.record(path, known.hash, known.seq, remote)
+    if (local !== (known?.hash ?? null)) return this.merge(path, remote)
     if (change.deleted) {
       const trashed = await this.vault.trash(disk(path), this.trashFile, diskHash(local!))
-      return trashed ? this.record(path, null, change.seq) : this.merge(path, change)
+      return trashed ? this.record(path, null, change.seq) : this.merge(path, remote)
     }
     const theirs = await this.download(change.hash)
-    const written = await this.vault.writeFile(disk(path), theirs, local && diskHash(local))
-    return written.ok ? this.record(path, change.hash, change.seq) : this.merge(path, change)
+    const written = await this.vault.writeFile(
+      disk(path),
+      theirs,
+      local && diskHash(local),
+      timesOfDownload(change)
+    )
+    return written.ok
+      ? this.record(path, change.hash, change.seq, change)
+      : this.merge(path, change)
+  }
+
+  /**
+   * The file here has the service's bytes. When the service lacks a time or this file's is
+   * earlier, commits this file's times first; the service keeps the earlier of each. Then sets
+   * the service's times on the file.
+   */
+  private async settle(path: VaultPath, server: ServerFile, file: LocalFile): Promise<void> {
+    let { seq } = server
+    let times: Times = server
+    if (this.keepsTimes && improves(server, file.times)) {
+      const mine = { hash: server.hash, ...wire(file.times) }
+      const result = await this.remote.commit({ path, baseSeq: seq, deleted: false, ...mine })
+      // The file moved on at the service. That change arrives here and settles it again.
+      if (!result.ok) return this.record(path, server.hash, seq, server)
+      seq = result.seq
+      times = nextTimes(server, mine)
+    }
+    const set = timesToSet(times, file.times)
+    if (set) await this.vault.writeFile(disk(path), file.bytes, diskHash(server.hash), set)
+    this.record(path, server.hash, seq, times)
   }
 
   /**
@@ -564,32 +672,39 @@ export class Sync {
    */
   private async merge(
     path: VaultPath,
-    remote: { hash: ContentHash | null; seq: Seq },
+    remote: { hash: ContentHash | null; seq: Seq } & Times,
     attempt = 0
   ): Promise<void> {
-    const bytes = await this.vault.readFile(disk(path))
-    const local = bytes && sha256(bytes)
+    const file = await this.vault.readWithTimes(disk(path))
+    const local = file && sha256(file.bytes)
     const base = this.state.files[path]?.hash ?? null
-    if (local === remote.hash) return this.record(path, local, remote.seq)
-    if (bytes === null) {
+    if (local === remote.hash) {
+      return file
+        ? this.settle(path, { ...remote, hash: local! }, file)
+        : this.record(path, null, remote.seq)
+    }
+    if (file === null) {
       const theirs = await this.download(remote.hash!)
-      const written = await this.vault.writeFile(disk(path), theirs, null)
+      const written = await this.vault.writeFile(disk(path), theirs, null, timesOfDownload(remote))
       // Not written: a file appeared here meanwhile, and its own event brings it back.
-      if (written.ok) this.record(path, remote.hash, remote.seq)
+      if (written.ok) this.record(path, remote.hash, remote.seq, remote)
       return
     }
+    const { bytes } = file
     if (remote.hash !== null && base === null)
-      return this.conflictCopy(path, bytes, remote.hash, remote.seq)
+      return this.conflictCopy(path, bytes, { ...remote, hash: remote.hash })
     if (remote.hash !== null && isNote(path)) {
       const merged = await this.mergeNote(base!, bytes, remote.hash)
-      if (merged === null) return this.conflictCopy(path, bytes, remote.hash, remote.seq)
+      if (merged === null) return this.conflictCopy(path, bytes, { ...remote, hash: remote.hash })
       if (!merged.equals(bytes)) {
-        const written = await this.vault.writeFile(disk(path), merged, diskHash(local!))
+        // A merge is a new edit: its 修改时间 is now. The 创建时间 may still be the remote's earlier one.
+        const times = remote.ctime === null ? undefined : { ctime: remote.ctime, mtime: Date.now() }
+        const written = await this.vault.writeFile(disk(path), merged, diskHash(local!), times)
         if (!written.ok) return
       }
     }
     // The remote state becomes the base, so the push commits what is on disk on top of it.
-    this.record(path, remote.hash, remote.seq)
+    this.record(path, remote.hash, remote.seq, remote)
     await this.push(path, false, attempt)
   }
 
@@ -611,14 +726,12 @@ export class Sync {
     return Buffer.from(mine.format.bom + text.replaceAll('\n', mine.format.preferred), 'utf8')
   }
 
-  /** Saves the local bytes under a new name, puts the remote bytes in place, and uploads the copy. */
-  private async conflictCopy(
-    path: VaultPath,
-    local: Buffer,
-    remote: ContentHash,
-    seq: Seq
-  ): Promise<void> {
-    const theirs = await this.download(remote)
+  /**
+   * Saves the local bytes under a new name, puts the remote bytes in place, and uploads the copy.
+   * The copy is a new file, so it gets no remote times.
+   */
+  private async conflictCopy(path: VaultPath, local: Buffer, remote: ServerFile): Promise<void> {
+    const theirs = await this.download(remote.hash)
     const date = new Date(this.now())
     let copy: VaultPath | undefined
     for (let n = 1; !copy && n <= 100; n++) {
@@ -627,9 +740,14 @@ export class Sync {
       if ((await this.vault.writeFile(disk(name), local, null)).ok) copy = name
     }
     if (!copy) throw new Error('找不到空的冲突文件名')
-    const written = await this.vault.writeFile(disk(path), theirs, diskHash(sha256(local)))
+    const written = await this.vault.writeFile(
+      disk(path),
+      theirs,
+      diskHash(sha256(local)),
+      timesOfDownload(remote)
+    )
     if (!written.ok) return
-    this.record(path, remote, seq)
+    this.record(path, remote.hash, remote.seq, remote)
     await this.push(copy)
   }
 
@@ -640,8 +758,8 @@ export class Sync {
     return bytes
   }
 
-  private record(path: VaultPath, hash: ContentHash | null, seq: Seq): void {
-    this.state.files[path] = { hash, seq }
+  private record(path: VaultPath, hash: ContentHash | null, seq: Seq, times = NO_TIMES): void {
+    this.state.files[path] = { hash, seq, ctime: times.ctime, mtime: times.mtime }
     this.changed()
   }
 

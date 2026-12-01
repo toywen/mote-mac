@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -14,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ContentHash, VaultPath } from '../core/ipc.ts'
+import type { ContentHash, FileTimes, VaultPath } from '../core/ipc.ts'
 import { Vault } from './vault.ts'
 
 const p = (path: string): VaultPath => path as VaultPath
@@ -68,6 +69,7 @@ const throughSymlink: Record<keyof Vault, DiskCall | 'takes no path to the disk'
   listFiles: 'takes no path to the disk',
   filePath: (v) => v.filePath(p('link/secret.md')),
   readFile: (v) => v.readFile(p('link/secret.md')),
+  readWithTimes: (v) => v.readWithTimes(p('link/secret.md')),
   writeFile: (v) => v.writeFile(p('link/new.png'), Buffer.from('x'), null),
   readNote: (v) => v.readNote(p('link/secret.md')),
   writeNote: (v) => v.writeNote(p('link/new.md'), 'x', null),
@@ -319,15 +321,69 @@ describe('a change made outside mote', () => {
 describe('what the sync module uses', () => {
   const sha = (text: string): ContentHash =>
     createHash('sha256').update(text).digest('hex') as ContentHash
+  const at = async (path: string): Promise<FileTimes> => {
+    const stats = await lstat(join(root, path))
+    return { ctime: Math.round(stats.birthtimeMs), mtime: Math.round(stats.mtimeMs) }
+  }
+  const OLD: FileTimes = {
+    ctime: Date.UTC(2020, 0, 1, 0, 0, 0, 1),
+    mtime: Date.UTC(2021, 0, 1, 0, 0, 0, 2)
+  }
 
-  it('lists every file with its hash and size, attachments included', async () => {
+  it('lists every file with its hash, size and times, attachments included', async () => {
     await mkdir(join(root, '.mote', 'attachments'), { recursive: true })
     await writeFile(join(root, '.mote', 'attachments', 'x.png'), 'png')
-    expect(await vault.listFiles()).toEqual([
+    const files = await vault.listFiles()
+    expect(files.map(({ path, hash, size }) => ({ path, hash, size }))).toEqual([
       { path: '.mote/attachments/x.png', hash: sha('png'), size: 3 },
       { path: 'a.md', hash: sha('see [[b]]'), size: 9 },
       { path: 'b.md', hash: sha('b'), size: 1 }
     ])
+    for (const file of files) expect(file.times).toEqual(await at(file.path))
+  })
+
+  it('gives a written file its times: the 创建时间 only moves earlier, the 修改时间 never before it', async () => {
+    expect(await vault.writeFile(p('new.md'), Buffer.from('n'), null, OLD)).toEqual({ ok: true })
+    expect(await vault.readWithTimes(p('new.md'))).toEqual({ bytes: Buffer.from('n'), times: OLD })
+    const later = { ctime: OLD.ctime + 1000, mtime: OLD.mtime + 1000 }
+    expect(await vault.writeFile(p('new.md'), Buffer.from('n2'), sha('n'), later)).toEqual({
+      ok: true
+    })
+    expect(await at('new.md')).toEqual({ ctime: OLD.ctime, mtime: later.mtime })
+    const backwards = { ctime: OLD.mtime, mtime: OLD.ctime }
+    expect(await vault.writeFile(p('b.md'), Buffer.from('B'), sha('b'), backwards)).toEqual({
+      ok: true
+    })
+    expect(await at('b.md')).toEqual({ ctime: OLD.mtime, mtime: OLD.mtime })
+  })
+
+  it('sets only the times over the same bytes, and the renderer hears of no change', async () => {
+    const notified: VaultPath[] = []
+    vault.close()
+    vault = await Vault.open(root, (change) => notified.push(...change.changed))
+    const hear = (): Promise<void> =>
+      new Promise((done) => {
+        const stop = vault.subscribe((change) => {
+          if (change.paths.includes(p('t.md'))) {
+            stop()
+            done()
+          }
+        })
+      })
+    // A file mote wrote itself, so no event from before this vault opened can name it.
+    const made = hear()
+    expect(await vault.writeFile(p('t.md'), Buffer.from('t'), null)).toEqual({ ok: true })
+    await made
+    notified.length = 0
+    const touched = hear()
+    expect(await vault.writeFile(p('t.md'), Buffer.from('t'), sha('t'), OLD)).toEqual({ ok: true })
+    expect(await vault.readWithTimes(p('t.md'))).toEqual({ bytes: Buffer.from('t'), times: OLD })
+    await touched
+    expect(notified).toEqual([])
+    expect(await vault.writeFile(p('t.md'), Buffer.from('t'), sha('other'), OLD)).toEqual({
+      ok: false,
+      disk: sha('t')
+    })
   })
 
   it('writes bytes only over the base it was given', async () => {

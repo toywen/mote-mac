@@ -5,6 +5,7 @@ import {
   parseVaultPath,
   type AiTagSummary,
   type ContentHash,
+  type FileTimes,
   type Hit,
   type SearchResult,
   type NoteVersion,
@@ -47,6 +48,8 @@ import {
   move,
   openExisting,
   overwrite,
+  setTimes,
+  timesOf,
   type InVault
 } from './vaultFs.ts'
 
@@ -63,8 +66,8 @@ export type RenameJournal = {
   updateLinks: boolean
 }
 
-/** A file in the vault, with the SHA-256 and length of its bytes. */
-export type VaultFile = { path: VaultPath; hash: ContentHash; size: number }
+/** A file in the vault, with the SHA-256 and length of its bytes, and its times. */
+export type VaultFile = { path: VaultPath; hash: ContentHash; size: number; times: FileTimes }
 
 /**
  * What the file watcher saw, mote's own writes included. A path may be a file or a folder, and
@@ -754,8 +757,10 @@ export class Vault {
     const worker = async (): Promise<void> => {
       while (next < paths.length) {
         const path = paths[next++]
-        const bytes = await this.readFile(path)
-        if (bytes) files.push({ path, hash: hash(bytes), size: bytes.length })
+        const file = await this.readWithTimes(path)
+        if (file) {
+          files.push({ path, hash: hash(file.bytes), size: file.bytes.length, times: file.times })
+        }
       }
     }
     await Promise.all(Array.from({ length: Math.min(8, paths.length) }, worker))
@@ -764,10 +769,16 @@ export class Vault {
 
   /** The file's bytes, or null when no file is there. */
   async readFile(path: VaultPath): Promise<Buffer | null> {
+    return (await this.readWithTimes(path))?.bytes ?? null
+  }
+
+  /** The file's bytes and its times, read through one open file. Null when no file is there. */
+  async readWithTimes(path: VaultPath): Promise<{ bytes: Buffer; times: FileTimes } | null> {
     try {
       const file = await openExisting(await locate(this.dir, path), 'read')
       try {
-        return (await file.stat()).isFile() ? await file.readFile() : null
+        const stats = await file.stat()
+        return stats.isFile() ? { bytes: await file.readFile(), times: timesOf(stats) } : null
       } finally {
         await file.close()
       }
@@ -781,21 +792,25 @@ export class Vault {
    * Writes any file, note or attachment, from its bytes. A null `baseHash` creates the file and its
    * folders and fails if anything is there. Otherwise the file must still hash to `baseHash`. The
    * renderer hears of it as a change on disk, so an open note reloads or goes to conflict.
+   * `times` are set in the same step, so the watcher reads them with the bytes. Bytes the file
+   * already has are not written again: only the times change.
    */
   writeFile(
     path: VaultPath,
     bytes: Buffer,
-    baseHash: ContentHash | null
+    baseHash: ContentHash | null,
+    times?: FileTimes
   ): Promise<FileWriteResult> {
     return this.run(async (): Promise<FileWriteResult> => {
       const clean = parseVaultPath(path)
       if (this.closed) throw new Error('笔记库已切换')
+      const same = baseHash !== null && hash(bytes) === baseHash
       try {
         if (baseHash === null) {
           await this.folder(clean.slice(0, Math.max(clean.lastIndexOf('/'), 0)))
-          await createFile(await locate(this.dir, clean), bytes)
+          await createFile(await locate(this.dir, clean), bytes, times)
         } else {
-          const written = await this.overwriteOver(clean, bytes, baseHash)
+          const written = await this.overwriteOver(clean, bytes, baseHash, times)
           if (!written.ok) return written
         }
       } catch (error) {
@@ -806,12 +821,17 @@ export class Vault {
         }
         throw error
       }
+      const note = kind(clean) === 'note'
+      if (same) {
+        // Only the times changed. The watcher still hears it, and must not take it for an edit.
+        if (note) this.ownWrites.set(clean, baseHash)
+        return { ok: true }
+      }
       const added = !this.entries.has(clean)
       if (added) {
         this.entries.set(clean, { path: clean, kind: kind(clean) })
         this.indexFiles()
       }
-      const note = kind(clean) === 'note'
       if (note) {
         this.ownWrites.set(clean, hash(bytes))
         // A note that is not UTF-8 has no text to index.
@@ -835,7 +855,8 @@ export class Vault {
   private async overwriteOver(
     clean: VaultPath,
     bytes: Buffer,
-    baseHash: ContentHash
+    baseHash: ContentHash,
+    times?: FileTimes
   ): Promise<FileWriteResult> {
     const full = await locate(this.dir, clean)
     const file = await openExisting(full, 'readWrite')
@@ -853,7 +874,8 @@ export class Vault {
         return { ok: false, disk: now && hash(now) }
       }
       if (disk !== baseHash) return { ok: false, disk }
-      await overwrite(file, bytes)
+      if (hash(bytes) !== disk) await overwrite(file, bytes)
+      if (times) await setTimes(file, times)
       return { ok: true }
     } finally {
       await file.close()
