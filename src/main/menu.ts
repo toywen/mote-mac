@@ -109,6 +109,11 @@ export function buildApplicationMenu(onCreateWindow?: (win?: BaseWindow | null) 
           click: (_item, win) => sendAction('new-note', win)
         },
         {
+          label: '今天的日记',
+          id: 'open-today',
+          click: (_item, win) => sendAction('open-today', win)
+        },
+        {
           label: '新建窗口',
           accelerator: 'CmdOrCtrl+Shift+N',
           click: (_item, win) => {

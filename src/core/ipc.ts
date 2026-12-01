@@ -219,6 +219,7 @@ export type MenuAction =
   | 'format-task'
   | 'format-bullet'
   | 'toggle-assistant'
+  | 'open-today'
 
 export interface MoteApi {
   getVault(): Promise<VaultInfo | null>

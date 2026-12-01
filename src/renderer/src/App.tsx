@@ -60,7 +60,7 @@ function clampSidebarWidth(width: number): number {
 }
 
 function App(): React.JSX.Element {
-  const { vault, tabs, doc, busy, error, backlinks, selection, mode, revision } =
+  const { vault, tabs, doc, busy, error, backlinks, selection, mode, revision, today } =
     useSyncExternalStore(workspace.subscribe, workspace.snapshot)
   const modeAction = mode === 'live' ? '切换到阅读模式' : '切换到实时预览'
   // The editor resolves links against the same file list, in the same order, as main. Folders
@@ -198,6 +198,18 @@ function App(): React.JSX.Element {
     setSortMenuPos(null)
   }
   useEffect(() => workspace.connect(), [])
+  // A dirty note saves when the window loses focus, so another program, or 随手记, finds it on
+  // disk. Coming back after midnight moves the pinned tab to the new day.
+  useEffect(() => {
+    const save = (): void => void workspace.save()
+    const back = (): void => void workspace.checkDay()
+    window.addEventListener('blur', save)
+    window.addEventListener('focus', back)
+    return () => {
+      window.removeEventListener('blur', save)
+      window.removeEventListener('focus', back)
+    }
+  }, [])
   useEffect(() => {
     document.documentElement.dataset.font = fontMode
   }, [fontMode])
@@ -326,6 +338,9 @@ function App(): React.JSX.Element {
           setSidebarOpen(true)
           setSidebarView('files')
           void fileTreeRef.current?.createNote()
+          break
+        case 'open-today':
+          void workspace.openToday()
           break
         case 'quick-open':
           setQuickOpen(true)
@@ -684,6 +699,7 @@ function App(): React.JSX.Element {
               </button>
               <TabBar
                 tabs={tabs}
+                today={today}
                 activePath={doc?.path}
                 onNewPanel={() => void workspace.newPanel()}
                 onLocate={(path) => {
@@ -694,6 +710,11 @@ function App(): React.JSX.Element {
               />
             </div>
             <div className="editor-actions">
+              {doc?.kind === 'clean' && doc.baseHash === null && (
+                <span className="pending-hint" title={`写下第一个字后，才新建 ${doc.path}`}>
+                  写下第一个字后新建
+                </span>
+              )}
               <button
                 className={`icon-button ${assistantOpen ? 'is-active' : ''}`}
                 type="button"
