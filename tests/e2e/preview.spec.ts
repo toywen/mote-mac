@@ -534,3 +534,57 @@ test('after the scheme changes, even while diagrams draw, a click on any line pu
     await app.close()
   }
 })
+
+// A flowchart of nodes in any shape, some inside a subgraph, which mermaid draws as a group.
+const shapedNode = fc.tuple(
+  fc.constantFrom(['[', ']'], ['(', ')'], ['([', '])'], ['{', '}'], ['((', '))'], ['{{', '}}']),
+  words
+)
+const flowchart = fc.record({
+  direction: fc.constantFrom('LR', 'TD'),
+  nodes: fc.array(shapedNode, { minLength: 1, maxLength: 4 }),
+  grouped: fc.nat(4)
+})
+
+test('in either scheme, nothing in a diagram casts a shadow', async () => {
+  const { app, window } = await start('行内')
+  try {
+    const editor = await openNote(window, '行内')
+    await editor.click()
+    await fc.assert(
+      fc.asyncProperty(
+        flowchart,
+        fc.constantFrom('light' as const, 'dark' as const),
+        async ({ direction, nodes, grouped }, scheme) => {
+          await app.evaluate(({ nativeTheme }, source) => {
+            nativeTheme.themeSource = source
+          }, scheme)
+          await expect
+            .poll(() => window.evaluate(() => document.documentElement.dataset.theme))
+            .toBe(scheme)
+          const lines = nodes.map(([[open, close], label], i) => `  n${i}${open}${label}${close}`)
+          const group = ['  subgraph g[组]', ...lines.slice(0, grouped), '  end']
+          const edges = nodes.slice(1).map((_, i) => `  n${i} --> n${i + 1}`)
+          const text = ['```mermaid', `graph ${direction}`, `  %% ${++drawings}`]
+            .concat(grouped ? [...group, ...lines.slice(grouped)] : lines, edges, '```')
+            .join('\n')
+          // The cursor ends on the line below, so live preview draws the diagram.
+          await window.keyboard.press('Meta+A')
+          await window.keyboard.insertText(`${text}\n\n图下面一行`)
+          const svg = editor.locator('.mote-mermaid svg')
+          await expect(svg).toHaveCount(1)
+          await expect(editor.locator('.mote-mermaid-pending')).toHaveCount(0)
+          const shadows = await svg.evaluate((root) =>
+            [...root.querySelectorAll('*')]
+              .filter((element) => getComputedStyle(element).filter !== 'none')
+              .map((element) => `${element.tagName}.${element.getAttribute('class')}`)
+          )
+          expect(shadows).toEqual([])
+        }
+      ),
+      runs(10)
+    )
+  } finally {
+    await app.close()
+  }
+})

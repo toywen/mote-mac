@@ -75,6 +75,8 @@ async function render(code: string, scheme: Scheme): Promise<Drawing> {
       securityLevel: 'strict',
       suppressErrorRendering: true,
       theme: 'base',
+      // The default neo look gives nodes a hard-coded grey shadow, a glow on dark paper.
+      look: 'classic',
       themeVariables: themeVariables(scheme)
     })
     return { svg: (await mermaid.render(id, code)).svg }
