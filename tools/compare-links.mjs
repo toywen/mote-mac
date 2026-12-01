@@ -12,7 +12,7 @@ import { basename, dirname, join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 
 process.removeAllListeners('warning')
-const { scanVault, readNoteFiles } = await import('../src/main/notes.ts')
+const { scanVault, readNoteTexts } = await import('../src/main/notes.ts')
 const { NoteIndex } = await import('../src/core/noteIndex.ts')
 const { buildLinkIndex, resolveLink, resolveNotes } = await import('../src/core/resolve.ts')
 const { resolveSubpath } = await import('../src/core/subpath.ts')
@@ -44,19 +44,26 @@ async function readVault(dir) {
   const files = entries.filter((e) => e.kind !== 'folder').map((e) => e.path)
   const index = buildLinkIndex(files)
   const paths = entries.filter((e) => e.kind === 'note').map((e) => e.path)
-  const versions = await readNoteFiles(dir, paths)
-  const noteIndex = new NoteIndex()
-  noteIndex.setFiles(files)
-  paths.forEach((path, i) => noteIndex.set(path, versions[i]?.text ?? ''))
+  const texts = await readNoteTexts(dir, paths)
+  const fill = () => {
+    const noteIndex = new NoteIndex()
+    noteIndex.setFiles(files)
+    paths.forEach((path, i) => noteIndex.set(path, texts[i] ?? ''))
+    return noteIndex
+  }
+  // Reading every note's links parses them all, so noteIndex answers from its link table.
+  // unparsed answers as a vault does before background parsing has caught up.
+  const noteIndex = fill()
+  const unparsed = fill()
   const notes = paths.map((path) => ({ path, ...noteIndex.get(path) }))
-  return { files, index, noteIndex, notes, mote: resolveNotes(notes, index) }
+  return { files, index, noteIndex, unparsed, notes, mote: resolveNotes(notes, index) }
 }
 
 async function compare(input) {
   const dir = realpathSync(input)
   const exportFile = join(dirname(dir), basename(dir) + '.obsidian-links.json')
   const obsidian = JSON.parse(readFileSync(exportFile, 'utf8'))
-  const { files, index, noteIndex, notes, mote } = await readVault(dir)
+  const { files, index, noteIndex, unparsed, notes, mote } = await readVault(dir)
 
   const ours = new Set(files)
   const theirs = new Set(obsidian.files)
@@ -107,24 +114,31 @@ async function compare(input) {
     }
   }
 
-  // Backlinks: Obsidian's resolved map inverted, against NoteIndex.backlinks for every note.
+  // Backlinks: Obsidian's resolved map inverted, against NoteIndex.backlinks for every note, from
+  // the link table and from an index that has parsed nothing yet.
   const backlinkMismatches = []
   let backlinkTotal = 0
   for (const target of notes.map((n) => n.path)) {
     const expected = {}
     for (const [source, targets] of Object.entries(obsidian.resolved))
       if (targets[target]) expected[source] = targets[target]
-    const actual = {}
-    for (const hit of noteIndex.backlinks(target)) actual[hit.path] = (actual[hit.path] ?? 0) + 1
     backlinkTotal += sum(expected)
-    for (const source of keys(expected, actual))
-      if ((expected[source] ?? 0) !== (actual[source] ?? 0))
-        backlinkMismatches.push({
-          target,
-          source,
-          obsidian: expected[source] ?? 0,
-          mote: actual[source] ?? 0
-        })
+    for (const [state, from] of [
+      ['parsed', noteIndex],
+      ['unparsed', unparsed]
+    ]) {
+      const actual = {}
+      for (const hit of from.backlinks(target)) actual[hit.path] = (actual[hit.path] ?? 0) + 1
+      for (const source of keys(expected, actual))
+        if ((expected[source] ?? 0) !== (actual[source] ?? 0))
+          backlinkMismatches.push({
+            state,
+            target,
+            source,
+            obsidian: expected[source] ?? 0,
+            mote: actual[source] ?? 0
+          })
+    }
   }
   // Subpaths: for every link with a #subpath, the 0-based line it lands on in its target.
   const subpathKey = (s) => `${s.source} -> ${s.target} ${s.subpath}`
@@ -226,7 +240,9 @@ for (const input of dirs) {
   }
   console.log(`backlinks: total ${r.backlinkTotal}, mismatches ${r.backlinkMismatches.length}`)
   for (const m of r.backlinkMismatches)
-    console.log(`  [backlink] ${m.target} <- ${m.source}: Obsidian ${m.obsidian}, mote ${m.mote}`)
+    console.log(
+      `  [backlink ${m.state}] ${m.target} <- ${m.source}: Obsidian ${m.obsidian}, mote ${m.mote}`
+    )
   if (r.hasSubpaths)
     console.log(
       `subpaths: total ${r.subpathTotal}, agree ${r.subpathAgree}, mismatches ${r.subpathMismatches.length}`

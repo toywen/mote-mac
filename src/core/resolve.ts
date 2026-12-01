@@ -26,13 +26,22 @@ export function buildLinkIndex(
     if (!byLowerPath.has(path.toLowerCase())) byLowerPath.set(path.toLowerCase(), path)
   for (const path of files) {
     paths.add(path)
-    const name = baseName(path).toLowerCase()
+    const name = fileNameKey(path)
     const list = byName.get(name)
     if (list) list.push(path)
     else byName.set(name, [path])
     if (!byLowerPath.has(path.toLowerCase())) byLowerPath.set(path.toLowerCase(), path)
   }
   return { paths, byName, folders, byLowerPath }
+}
+
+// The key byName files a path under.
+export const fileNameKey = (path: string): string => baseName(path).toLowerCase()
+
+// The byName keys that linkpathDest may take candidates from. An empty linkpath names its source.
+export function linkpathNames(linkpath: string, source: VaultPath): string[] {
+  if (linkpath === '') return [fileNameKey(source)]
+  return [baseName(linkpath.toLowerCase()), baseName((linkpath + '.md').toLowerCase())]
 }
 
 export function linkpathDest(index: LinkIndex, linkpath: string, source: VaultPath): VaultPath[] {
