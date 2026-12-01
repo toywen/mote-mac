@@ -98,9 +98,14 @@ test('clicking a link opens its target and Cmd+Option+Left goes back', async () 
     const heading = lineOf(editor, '第三节')
     await expect(heading).toHaveText('## 第三节')
     const scroller = window.locator('.cm-scroller')
-    expect(await scroller.evaluate((node) => node.scrollTop)).toBeGreaterThan(1000)
-    const [line, top] = await Promise.all([heading.boundingBox(), scroller.boundingBox()])
-    expect(Math.abs((line?.y ?? 0) - (top?.y ?? 0))).toBeLessThan(40)
+    // The editor scrolls when it next measures, in an animation frame, so the test waits for it.
+    await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBeGreaterThan(1000)
+    await expect
+      .poll(async () => {
+        const [line, top] = await Promise.all([heading.boundingBox(), scroller.boundingBox()])
+        return Math.abs((line?.y ?? 0) - (top?.y ?? 0))
+      })
+      .toBeLessThan(40)
     await window.keyboard.press('Meta+Alt+ArrowLeft')
     await expect(editor).toHaveAttribute('data-note-path', '起点.md')
 
