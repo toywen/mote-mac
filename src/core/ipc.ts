@@ -26,6 +26,10 @@ export function parseVaultPath(path: string): VaultPath {
 
 export type VaultEntry = { path: VaultPath; kind: 'folder' | 'note' | 'file' }
 
+// A file's times from the file system, in whole milliseconds, read the way Obsidian reads them.
+// ctime is the birth time, not the Unix ctime.
+export type FileTimes = { ctime: number; mtime: number }
+
 export type VaultConfig = {
   useMarkdownLinks: boolean
   newLinkFormat: 'shortest' | 'relative' | 'absolute'
