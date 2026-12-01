@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { constants, lstat, type Dirent, type Stats } from 'node:fs'
+import { constants, lstat, type Dirent } from 'node:fs'
 import { open, readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import {
@@ -10,6 +10,7 @@ import {
   type VaultEntry,
   type VaultPath
 } from '../core/ipc.ts'
+import { timesOf } from './vaultFs.ts'
 
 export function missing(error: unknown): boolean {
   return ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')
@@ -29,17 +30,12 @@ export function kind(name: string): 'note' | 'file' {
   return extname(name).toLowerCase() === '.md' ? 'note' : 'file'
 }
 
-// Rounded the way Obsidian rounds them. ctime is the birth time.
-export function fileTimes(stats: Stats): FileTimes {
-  return { ctime: Math.round(stats.birthtimeMs), mtime: Math.round(stats.mtimeMs) }
-}
-
 // Null for a file that is gone. Uses the callback lstat: for 10,000 files, the one in fs/promises
 // takes twice as long.
 function timesAt(path: string): Promise<FileTimes | null> {
   return new Promise((done, fail) =>
     lstat(path, (error, stats) => {
-      if (!error) done(fileTimes(stats))
+      if (!error) done(timesOf(stats))
       else if (missing(error)) done(null)
       else fail(error)
     })
@@ -47,7 +43,7 @@ function timesAt(path: string): Promise<FileTimes | null> {
 }
 
 // The times of each file in a folder, read at once. Null for a folder, a link, or a file now gone.
-function timesOf(dir: string, entries: Dirent[]): Promise<(FileTimes | null)[]> {
+function folderTimes(dir: string, entries: Dirent[]): Promise<(FileTimes | null)[]> {
   return Promise.all(
     entries.map((entry) =>
       entry.isFile() && !entry.name.startsWith('.') ? timesAt(join(dir, entry.name)) : null
@@ -62,7 +58,7 @@ export async function scanVault(root: string): Promise<Map<VaultPath, VaultEntry
       if (!prefix || !missing(error)) throw error
       return []
     })
-    const times = await timesOf(dir, entries)
+    const times = await folderTimes(dir, entries)
     for (const [i, entry] of entries.entries()) {
       if (entry.name.startsWith('.')) continue
       const path = parseVaultPath(prefix + entry.name)
@@ -80,7 +76,7 @@ export async function scanVault(root: string): Promise<Map<VaultPath, VaultEntry
   const moteAttachments = join(root, '.mote', 'attachments')
   async function visitAttachments(dir: string, prefix: string): Promise<void> {
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
-    const times = await timesOf(dir, entries)
+    const times = await folderTimes(dir, entries)
     for (const [i, entry] of entries.entries()) {
       if (entry.name.startsWith('.')) continue
       try {

@@ -33,7 +33,6 @@ import { search } from '../core/search.ts'
 import { buildRenameMapping, rewriteNoteLinks } from '../core/rename.ts'
 import { extractLinks } from '../core/markdown.ts'
 import {
-  fileTimes,
   hash,
   kind,
   missing,
@@ -408,7 +407,7 @@ export class Vault {
         const before = this.entries.get(path)
         const after = stats[i]
         if (!before || before.kind === 'folder' || !after) continue
-        const times = fileTimes(after)
+        const times = timesOf(after)
         if (times.ctime === before.ctime && times.mtime === before.mtime) continue
         this.entries.set(path, { ...before, ...times })
         timed = true
@@ -470,7 +469,7 @@ export class Vault {
 
   // The entry of a file mote just wrote, with its times from the disk.
   private async fileEntry(path: VaultPath): Promise<VaultEntry> {
-    return { path, kind: kind(path), ...fileTimes(await lstat(join(this.dir, path))) }
+    return { path, kind: kind(path), ...timesOf(await lstat(join(this.dir, path))) }
   }
 
   private async folder(folder: string): Promise<void> {
