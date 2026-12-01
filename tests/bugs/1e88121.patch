@@ -1,0 +1,13 @@
+diff --git a/src/renderer/src/editor/mermaid.ts b/src/renderer/src/editor/mermaid.ts
+index 844a723..a07012e 100644
+--- a/src/renderer/src/editor/mermaid.ts
++++ b/src/renderer/src/editor/mermaid.ts
+@@ -94,8 +94,6 @@ async function render(code: string, theme: Theme): Promise<Drawing> {
+       securityLevel: 'strict',
+       suppressErrorRendering: true,
+       theme: 'base',
+-      // The default neo look gives nodes a hard-coded grey shadow, a glow on dark paper.
+-      look: 'classic',
+       themeVariables: theme
+     })
+     return { svg: (await mermaid.render(id, code)).svg }

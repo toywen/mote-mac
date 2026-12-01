@@ -546,7 +546,7 @@ const flowchart = fc.record({
   grouped: fc.nat(4)
 })
 
-test('in either scheme, nothing in a diagram casts a shadow', async () => {
+test('1e88121: in either scheme, nothing in a diagram casts a shadow', async () => {
   const { app, window } = await start('行内')
   try {
     const editor = await openNote(window, '行内')

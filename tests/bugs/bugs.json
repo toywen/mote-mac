@@ -227,6 +227,12 @@
       "runner": "playwright",
       "test": "tests/e2e/vaultSwitch.spec.ts",
       "bug": "窗口矮时，笔记库菜单超出窗口底边，「打开本地文件夹」和「返回启动页」点不到"
+    },
+    {
+      "id": "1e88121",
+      "runner": "playwright",
+      "test": "tests/e2e/preview.spec.ts",
+      "bug": "Mermaid 图的每个节点带一圈灰色投影，暗色下是亮边"
     }
   ],
   "excluded": [
