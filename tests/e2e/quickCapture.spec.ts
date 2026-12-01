@@ -162,3 +162,25 @@ test('随手记 with Cmd+Enter brings the vault’s window forward, which reload
     await app.close()
   }
 })
+
+test('mote still quits when its last window closes, after the 随手记 panel was open', async () => {
+  const info = test.info()
+  const vault = info.outputPath('vault')
+  await dailyVault(vault)
+  const app = await launch(info.outputPath('settings'))
+  const exited = new Promise<void>((done) => app.process().once('exit', () => done()))
+  try {
+    const window = await app.firstWindow()
+    await openVault(app, window, vault)
+    await openPanel(app)
+    await expect.poll(() => panelShown(app)).toBe(true)
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()
+        .find((win) => win.webContents.getURL().includes('index.html'))
+        ?.close()
+    })
+    await exited
+  } finally {
+    await app.close().catch(() => {})
+  }
+})
