@@ -45,7 +45,7 @@ main ── A 打包与CI/CD ── B 检查与下载核心 ── C 平滑安�
     - 增加 `"build:release": "npm run build && electron-builder --mac dmg zip --arm64 --x64 --universal"`；
   - `.github/workflows/release.yml`：
     - 触发条件：推送 `v*` tag（如 `v1.0.1`）以及手动 `workflow_dispatch`；
-    - 运行环境：`macos-latest`；
+    - 运行环境：`macos-latest`；2026-12-01 起改为 `macos-15-intel`，因为 arm64 Mac 机器常常分不到，原因见 `.github/workflows/ci.yml`；
     - 步骤：拉取代码、配置 Node 22、`npm ci`、运行测试（`npm test`）、执行构建打包（显式指定 `--arm64 --x64 --universal` 构建全架构安装包），并通过 `softprops/action-gh-release` 自动创建并发布全架构 Release 产物。
 
 ---
