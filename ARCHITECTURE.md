@@ -41,8 +41,10 @@
 | `src/core/updaterTypes.ts`   | 语义化版本解析、对比与更新状态机类型                                                                                                                                              |
 | `src/core/hits.ts`           | 命中位置的预览行和按笔记分组                                                                                                                                                      |
 | `src/core/noteIndex.ts`      | 笔记索引：每篇笔记的规范化文本、链接和标签，反向链接和按标签查询。链接表只记解析过的笔记，没解析的笔记查反向链接时扫文本。`parseSome` 供后台解析调用。笔记按搜索结果的顺序排好    |
+| `src/core/capture.ts`        | 随手记写到哪里：今天的日记有哪些标题，面板上日期和标题怎么写                                                                                                                      |
 | `src/core/autosave.ts`       | 自动保存的两个时间常量。渲染进程和 verify-mote 的脚本都从这里读                                                                                                                   |
 | `src/main/index.ts`          | 窗口、IPC 处理                                                                                                                                                                    |
+| `src/main/capture.ts`        | 随手记的面板窗口、菜单栏的「墨」和全局快捷键 `⌃⌥N`。它选笔记库和日期，经 `Vault.addToDaily` 写今天的日记                                                                          |
 | `src/main/updater.ts`        | GitHub Releases 检查、流式下载、平滑更新替换脚本生成与 IPC 处理                                                                                                                   |
 | `src/main/vault.ts`          | 打开笔记库、读取笔记库配置、监听外部修改、按哈希读写笔记。打开时扫完目录就返回，笔记文本在队列里接着读。安排后台解析。给同步模块列出文件、按字节读写、转发文件监听                |
 | `src/main/vaultFs.ts`        | 改动笔记库文件的唯一模块。`locate` 和 `ensureFolder` 给出 `InVault` 路径，路上的文件夹是符号链接就拒绝。新建、覆盖、移动都只收 `InVault`。lint 禁止别的文件引入会写盘的 `fs` 函数 |
@@ -82,6 +84,7 @@
 | `src/renderer/src/SearchPanel.tsx` | 左侧栏的搜索视图 |
 | `src/renderer/src/AssistantPane.tsx`、`assistant.css` | 右侧助手栏：填 API key、选范围、提问、显示回答和来源、把回答插入笔记。回答用 `noteView()` 的只读视图画 |
 | `src/renderer/src/UpdateNotification.tsx` | 应用更新提示横幅与下载/重启更新交互组件 |
+| `src/renderer/capture.html`、`src/renderer/src/capture.tsx`、`CapturePanel.tsx`、`capture.css` | 随手记面板的页面：输入框、标题按钮和按键。只经 `window.mote` 的随手记接口和主进程说话 |
 | `src/renderer/src/WelcomeView.tsx` | 无笔记库时的启动引导页：新建、打开、同步恢复与最近笔记库列表 |
 | `src/renderer/src/CreateVaultModal.tsx` | 新建笔记库弹窗：名称、保存位置与引导笔记选项 |
 | `src/renderer/src/VaultSwitcherPopover.tsx` | 侧栏顶部笔记库下拉切换浮层，支持当前窗口切换、新窗口打开与移除记录 |
@@ -109,6 +112,8 @@
 - 导航历史归渲染进程的 `workspace`。整个窗口一个列表和一个位置。用任何方式打开另一篇笔记都加一项。编辑器只报告光标，后退和前进时 `workspace` 把光标放回去。
 - 渲染进程用笔记路径列表的副本建链接解析用的索引。它是算出来的结果，不是新的状态。
 - 助手的对话归渲染进程的 `AssistantPane`，只在内存里，关窗口就没了。不写笔记库，也不写 mote 目录。
+- 随手记写到哪个笔记库、哪一天，归主进程。面板每次显示时它重新选：最近用过的、有笔记库的窗口，没有时用上次打开的笔记库。
+- 随手记面板里没存的文字归面板的渲染进程，只在内存里。隐藏面板不清空，存进日记后清空。
 - 助手的 API key 归主进程：先读环境变量 `DEEPSEEK_API_KEY`，没有时用加密存在 `settings.json` 的。窗口只拿到 key 从哪来。
 
 ## 一篇打开的笔记的状态
@@ -142,8 +147,9 @@
 - 库级配置保存在 `.mote/settings.json`，工作区状态保存在 `.mote/workspace.json`。从不写 `.obsidian`。
 - mote 机器级全局设置和 journal 存在 `~/Library/Application Support/mote`。
 - `npm run dev` 用 `~/Library/Application Support/mote-dev` 和假钥匙串。未签名的 dev Electron 不读正式版的钥匙串，所以不弹密码框。
-- 只在这些情况下改动笔记库：保存你编辑过的笔记，改名或移动，新建笔记或文件夹，存入新附件，把文件移到废纸篓，同步模块写入或删除同步来的文件。同步模块的写入用 `Vault.writeFile`，删除用 `Vault.trash`，两者都先比较基准哈希。每一种都经过 `src/main/vaultFs.ts`，它不穿过符号链接。`src/main/vault.test.ts` 对 `Vault` 的每个公开方法检查这一条。
+- 只在这些情况下改动笔记库：保存你编辑过的笔记，改名或移动，新建笔记或文件夹，存入新附件，把文件移到废纸篓，同步模块写入或删除同步来的文件，随手记把一段话加到今天的日记。同步模块的写入用 `Vault.writeFile`，删除用 `Vault.trash`，两者都先比较基准哈希。每一种都经过 `src/main/vaultFs.ts`，它不穿过符号链接。`src/main/vault.test.ts` 对 `Vault` 的每个公开方法检查这一条。
 - 新建笔记只建空的 `.md` 文件，路径要通过 `parseVaultPath`。缺的文件夹从笔记库根目录起逐级新建，已有的必须是真的文件夹，不穿过符号链接。文件用 `O_CREAT | O_EXCL` 新建，已经存在就直接打开，不覆盖。主进程先更新条目和索引，再通知渲染进程。
+- 随手记只改今天的日记，用 `Vault.addToDaily`，在主进程的队列里写，不经过窗口的编辑器。它把一段话加到所选标题那一节的末尾，原有的字节、BOM 和换行都不变。日记不存在时，按上一篇日记的标题新建，缺的文件夹逐级新建，文件用 `O_CREAT | O_EXCL`。日记存在时，写之前再比一次磁盘哈希，和刚读到的不同就不写。不是 UTF-8 的日记不写，mote 不会按日记格式取名时也不写。写完先更新索引，再通知窗口。见 ADR 0035。
 - 除 `.mote/attachments/` 外，忽略所有以 `.` 开头的文件和文件夹。`parseVaultPath` 拒绝其他以 `.` 开头的路径。文件树对用户自动隐藏 `.mote/`。
 
 **字节不变**
@@ -182,6 +188,7 @@
 - 内容安全策略只放开图片：`img-src` 允许 `mote-file:` 和 `https:`，不允许 `http:`。
 - `mote-file://` 的每个响应都带 `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` 和 `nosniff`。SVG 是文档，这样它即使被当成页面打开，里面的脚本也不运行。
 - 窗口只显示 mote 自己的页面，因为跳到的页面会拿到 `window.mote`。主进程在 `will-navigate` 里拦下去别的地址的跳转。去 `about:` 地址不发请求，Electron 不为它发 `will-navigate`，所以 preload 在页面里拦下它。`window.open` 也只把白名单里的网址交给系统。
+- 随手记面板和主窗口一样：`sandbox`、`contextIsolation`、同一个 preload、同样的跳转拦截。随手记的 IPC 只回应面板自己。
 - 点击链接时，主进程只把 `http`、`https` 和 `mailto` 网址交给系统。主进程是边界，所以它自己再查一遍白名单。
 - 助手只在主进程里联网。回答插入笔记时走编辑器，笔记变 dirty 后照常保存，不绕过基准哈希。
 - 提问时只发助手范围里的笔记。超过 40 万字直接拒绝，不偷偷截断。

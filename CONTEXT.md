@@ -18,6 +18,7 @@
 | 附件文件夹 | attachments folder | `.mote/attachments/` 目录。集中存放笔记引用的图片与附件                                                    |
 | 笔记库配置 | `VaultConfig`      | 笔记库里 `.mote/settings.json`（或兼读 `.obsidian`）中的 JSON 配置                                         |
 | 日记       | daily note         | 按日期命名、每天一篇的笔记                                                                                 |
+| 随手记     | quick capture      | 按 `⌃⌥N`、点菜单栏的「墨」或「文件 › 随手记」打开的小面板。写的一段话加到今天日记的一个标题下              |
 
 ## 链接
 
