@@ -50,7 +50,7 @@
 | `src/main/vaultFs.ts`        | 改动笔记库文件的唯一模块。`locate` 和 `ensureFolder` 给出 `InVault` 路径，路上的文件夹是符号链接就拒绝。新建、覆盖、移动都只收 `InVault`。lint 禁止别的文件引入会写盘的 `fs` 函数 |
 | `src/main/appData.ts`        | mote 自己的文件：机器级设置和改名 journal，都在 `~/Library/Application Support/mote`                                                                                              |
 | `src/main/fileProtocol.ts`   | `mote-file://` 的处理函数。只返回当前笔记库里的图片文件                                                                                                                           |
-| `src/main/notes.ts`          | 扫描文件和读取笔记。不引用 Electron，`tools/` 里的脚本也直接用它                                                                                                                  |
+| `src/main/notes.ts`          | 扫描文件和读取笔记。扫描时 lstat 每个文件，读出创建时间和修改时间。不引用 Electron，`tools/` 里的脚本也直接用它                                                                   |
 | `src/main/sync.ts`           | 同步模块：上传、下载、合并、冲突文件、删除保护、断线重连、补交。上传和下载都带创建时间和修改时间。只经 `Vault` 读写笔记库。不引用 Electron，`tools/sync-sim.mjs` 直接跑它         |
 | `src/main/syncRemote.ts`     | 同步服务的客户端：HTTP 或 HTTPS 请求和 WebSocket。给了证书时两处都做证书固定，现阶段应用不给（ADR 0030）。`Remote` 接口让测试换成假的同步服务                                     |
 | `src/main/syncState.ts`      | 同步状态表的读写。先写临时文件再改名，读不出或属于别的服务器时当作空表，没有时间的旧表从头再拉一次                                                                                |
@@ -79,7 +79,7 @@
 | `src/renderer/src/editor/noteView.ts` | `noteView()`：一篇笔记的每个视图都用的扩展，即语言、实时预览、点击链接和折行。主编辑器和嵌入都调用它。主编辑器再加编辑、保存和补全 |
 | `src/renderer/src/editor/mermaid.ts`、`mermaid.css` | Mermaid 图的渲染函数。占 `FencedCode` 的位置，不是 `mermaid` 的代码块交给 `code.ts`。Mermaid 库第一次画图时才加载。请求画图时读 `main.css` 的变量定颜色和字体，换配色或字体时重画。画好的图按代码和读到的值缓存 |
 | `src/renderer/src/editor/embeds.ts`、`embeds.css` | 笔记嵌入的渲染函数。占 `WikiEmbed` 的位置，图片、附件和找不到的目标交给 `images.ts`。被嵌入的笔记画在一个只读的嵌套视图里，最多套 3 层 |
-| `src/renderer/src/FileTree.tsx` | 文件树 |
+| `src/renderer/src/FileTree.tsx`、`tree.ts` | 文件树。`tree.ts` 的比较表定 6 种排序，文件夹在前，按名字从 A 到 Z |
 | `src/renderer/src/QuickOpen.tsx`、`quickOpenMatch.ts` | 快速打开窗口和照搬 Obsidian 的匹配打分 |
 | `src/renderer/src/HitList.tsx` | 按笔记分组列出命中位置，点一处打开笔记并选中。反向链接面板和搜索共用 |
 | `src/renderer/src/SearchPanel.tsx` | 左侧栏的搜索视图 |
@@ -108,6 +108,7 @@
 - 正在编辑的文字归渲染进程。
 - 打开的标签页列表（tabs）归渲染进程的 workspace。今天标签页（`today`）也归它：笔记库打开时算出，窗口回到前台时按日期更新。
 - 渲染进程里的笔记路径列表是主进程推过来的副本，只读。
+- 文件的创建时间和修改时间归主进程。主进程从文件系统读，放在条目里推给窗口，从不写进笔记或属性。见 ADR 0036。
 - 最近打开的笔记列表归渲染进程，按笔记库存在 `localStorage`。
 - 编辑器模式归渲染进程的 `workspace`。整个窗口一个值，切换笔记时不变。编辑器只读它。
 - 导航历史归渲染进程的 `workspace`。整个窗口一个列表和一个位置。用任何方式打开另一篇笔记都加一项。编辑器只报告光标，后退和前进时 `workspace` 把光标放回去。

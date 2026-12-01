@@ -40,6 +40,7 @@ Which features are implemented, and which recipe proves each, is tracked in `doc
 - [App shell](./app-shell.md): launch, three panes, no vault writes. Shipped.
 - [Today's daily note](./daily-today.md): opens on today's note, pending until you type. Shipped.
 - [Open a vault and browse the tree](./open-vault.md): step 1.
+- [Sort the file tree by time](./sort-by-time.md): step 4, 文件树-6. The sort menu in the sidebar header. Uses `scripts/sort-by-time-journey.sh`.
 - [Edit and save a note](./edit-and-save.md): step 1, acceptance item 1.
 - [External changes](./external-change.md): step 1, acceptance item 4.
 - [Quick open](./quick-open.md): step 2, `Cmd+O`.
