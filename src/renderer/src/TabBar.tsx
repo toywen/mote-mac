@@ -5,13 +5,22 @@ import type { VaultPath } from '../../core/ipc'
 import { MenuLayer } from './MenuLayer'
 import { workspace } from './workspace'
 
+// The pinned tab's date, read from the note's name, so it always matches the note it opens.
+function dayLabel(path: VaultPath): string | null {
+  const date = /(\d{4})-(\d{2})-(\d{2})(?!.*\d{4}-\d{2}-\d{2})/.exec(path)
+  return date ? `${Number(date[2])}月${Number(date[3])}日` : null
+}
+
 export function TabBar({
   tabs,
+  today,
   activePath,
   onNewPanel,
   onLocate
 }: {
   tabs: VaultPath[]
+  // Today's daily note: the first tab, labelled 今天, which does not close.
+  today?: VaultPath | null
   activePath?: VaultPath
   onNewPanel: () => void
   onLocate?: (path: VaultPath) => void
@@ -71,16 +80,19 @@ export function TabBar({
                   : File
 
           const isMenuTarget = contextMenu?.path === path
+          const isToday = path === today
+          const date = isToday ? dayLabel(path) : null
 
           return (
             <div
               key={path}
-              className={`tab-item ${isActive ? 'active' : ''} ${isMenuTarget ? 'menu-target' : ''}`}
+              className={`tab-item ${isActive ? 'active' : ''} ${isMenuTarget ? 'menu-target' : ''} ${isToday ? 'is-today' : ''}`}
               role="tab"
               aria-selected={isActive}
+              aria-label={isToday ? `今天的日记 ${name}` : undefined}
               tabIndex={isActive ? 0 : -1}
               title={path}
-              onClick={() => void workspace.open(path)}
+              onClick={() => void (isToday ? workspace.openToday() : workspace.open(path))}
               onAuxClick={(e) => {
                 if (e.button === 1) {
                   e.preventDefault()
@@ -98,20 +110,25 @@ export function TabBar({
               }}
             >
               <Icon size={13} strokeWidth={1.5} className="tab-icon" aria-hidden="true" />
-              <span className="tab-name">{name}</span>
-              {showFolderHint && <span className="tab-folder-hint">({parentFolder})</span>}
-              <button
-                type="button"
-                className="tab-close"
-                title="关闭标签页（⌘W）"
-                aria-label={`关闭 ${name}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void workspace.closeTab(path)
-                }}
-              >
-                <X size={10.5} strokeWidth={2} />
-              </button>
+              <span className="tab-name">{isToday ? '今天' : name}</span>
+              {date && <span className="tab-folder-hint">{date}</span>}
+              {!isToday && showFolderHint && (
+                <span className="tab-folder-hint">({parentFolder})</span>
+              )}
+              {!isToday && (
+                <button
+                  type="button"
+                  className="tab-close"
+                  title="关闭标签页（⌘W）"
+                  aria-label={`关闭 ${name}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void workspace.closeTab(path)
+                  }}
+                >
+                  <X size={10.5} strokeWidth={2} />
+                </button>
+              )}
             </div>
           )
         })}
@@ -143,6 +160,7 @@ export function TabBar({
                 type="button"
                 role="menuitem"
                 className="context-menu-item"
+                disabled={contextMenu.path === today}
                 onClick={() => {
                   const target = contextMenu.path
                   setContextMenu(null)

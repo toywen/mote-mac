@@ -238,6 +238,20 @@ describe('folders that do not exist yet', () => {
     expect(await readdir(join(root, 'x', 'y'))).toEqual(['n.md'])
     expect(listed).toEqual(expect.arrayContaining(['x', 'x/y', 'x/y/n.md', 'x/z']))
   })
+
+  it('are made for the first save of a note that is not on disk, and an existing file is a conflict', async () => {
+    const path = p('Daily/2026/2026-12/2026-12-01.md')
+    expect(await vault.writeNote(path, '### 生活\n早起\n', null)).toEqual({
+      ok: true,
+      hash: sha(Buffer.from('### 生活\n早起\n'))
+    })
+    expect(await readFile(join(root, path), 'utf8')).toBe('### 生活\n早起\n')
+    expect(await vault.writeNote(path, '别的\n', null)).toEqual({
+      ok: false,
+      disk: { text: '### 生活\n早起\n', hash: sha(Buffer.from('### 生活\n早起\n')) }
+    })
+    expect(await readFile(join(root, path), 'utf8')).toBe('### 生活\n早起\n')
+  })
 })
 
 describe('a Markdown link whose path is percent-encoded', () => {

@@ -18,6 +18,7 @@ import type {
   VaultPath,
   WriteResult
 } from '../../core/ipc'
+import { dayKey } from '../../core/daily'
 import { Workspace, type Doc, type Place } from './workspace'
 
 const DIR = '/vault'
@@ -751,8 +752,28 @@ const open = (name: string, at?: Place): Action => ({
   run: (w) => w.open(name, at)
 })
 const close: Action = { label: 'you close the window', run: (w) => w.requestClose() }
+// App.tsx saves a dirty note when the window loses focus.
+const blur: Action = { label: 'the window loses focus', run: (w) => w.ws.save() }
+
+// Today's daily note as info() names it (no folder, YYYY-MM-DD), and yesterday's. The vault keeps
+// daily notes, so connecting opens today's, pending, with yesterday's headings.
+const now = new Date()
+const today = `${dayKey(now)}.md`
+const yesterday = `${dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))}.md`
 
 export const scenarios: Scenario[] = [
+  {
+    name: "you type in today's daily note before it is on disk",
+    notes: { [yesterday]: '### 生活\n昨天\n' },
+    open: today,
+    actions: [type('1'), blur, type('2'), close]
+  },
+  {
+    name: "another program makes today's daily note while you type in it",
+    notes: { [yesterday]: '### 生活\n昨天\n' },
+    open: today,
+    actions: [type('1'), external(today, 'x'), keepMine, useDisk]
+  },
   {
     name: 'rename the open note while you type',
     bug: 'e29070e-saving',
