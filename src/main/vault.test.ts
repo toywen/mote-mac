@@ -261,14 +261,20 @@ describe('a Markdown link whose path is percent-encoded', () => {
 describe('a change made outside mote', () => {
   it('is in the index by the time the renderer hears of it', async () => {
     vault.close()
+    // macOS starts the watcher a moment after open returns and misses writes before that, so
+    // the test writes again until the watcher hears one.
+    let retry: ReturnType<typeof setInterval> | undefined
     const seen = new Promise<string[]>((done) => {
       void Vault.open(root, (change) => {
         if (change.changed.includes(p('b.md'))) {
+          clearInterval(retry)
           done(vault.backlinks(p('a.md')).map((hit) => hit.path))
         }
       }).then((opened) => {
         vault = opened
-        return writeFile(join(root, 'b.md'), 'now links to [[a]]')
+        const write = (): Promise<void> => writeFile(join(root, 'b.md'), 'now links to [[a]]')
+        retry = setInterval(() => void write(), 250)
+        return write()
       })
     })
     expect(await seen).toEqual(['b.md'])
