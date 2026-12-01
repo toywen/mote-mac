@@ -46,3 +46,4 @@ ADR（Architecture Decision Record）是架构决策记录。每个文件记一�
 | [0033](0033-background-index.md)                                          | 打开笔记库先显示文件列表，链接和标签在后台解析            | 已实现，替代 0032 的标签部分 |
 | [0034](0034-open-on-todays-daily-note.md)                                 | 打开笔记库就在今天的日记里，日记输入后才写盘              | 已实现                       |
 | [0035](0035-quick-capture-into-daily-note.md)                             | 随手记是主进程加进今天日记的一个段落                      | 已实现                       |
+| [0037](0037-sync-file-times.md)                                           | 同步带上创建时间和修改时间，服务端缺时设备补交            | 已实现，同步服务待部署       |
