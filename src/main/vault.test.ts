@@ -9,13 +9,14 @@ import {
   realpath,
   rm,
   symlink,
+  utimes,
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ContentHash, FileTimes, VaultPath } from '../core/ipc.ts'
+import type { ContentHash, FileTimes, VaultChange, VaultEntry, VaultPath } from '../core/ipc.ts'
 import { Vault } from './vault.ts'
 
 const p = (path: string): VaultPath => path as VaultPath
@@ -315,6 +316,97 @@ describe('a change made outside mote', () => {
       })
     })
     expect(await seen).toEqual(['b.md'])
+  })
+})
+
+describe('file times', () => {
+  // On macOS, moving the modification time back before the birth time moves the birth time too.
+  const past = Date.parse('2020-01-02T03:04:05.006Z')
+  const timesOf = (entries: VaultEntry[] | undefined, path: string): unknown =>
+    entries?.find((entry) => entry.path === path)
+
+  it('are read from the file system for every file, attachments included, and not for folders', async () => {
+    await mkdir(join(root, 'sub'))
+    await writeFile(join(root, 'sub', 'c.md'), 'c')
+    await mkdir(join(root, '.mote', 'attachments'), { recursive: true })
+    await writeFile(join(root, '.mote', 'attachments', 'x.png'), 'png')
+    await utimes(join(root, 'a.md'), past / 1000, past / 1000)
+    vault.close()
+    vault = await Vault.open(root, () => {})
+    const { entries } = vault.info()
+    expect(timesOf(entries, 'a.md')).toEqual({
+      path: 'a.md',
+      kind: 'note',
+      ctime: past,
+      mtime: past
+    })
+    for (const path of ['b.md', 'sub/c.md', '.mote/attachments/x.png']) {
+      const stats = await lstat(join(root, path))
+      expect(timesOf(entries, path)).toMatchObject({
+        ctime: Math.round(stats.birthtimeMs),
+        mtime: Math.round(stats.mtimeMs)
+      })
+    }
+    expect(timesOf(entries, 'sub')).toEqual({ path: 'sub', kind: 'folder' })
+
+    const created = await vault.createNoteInVault(p('sub'), 'new')
+    const stats = await lstat(join(root, created))
+    expect(timesOf(vault.info().entries, created)).toMatchObject({
+      ctime: Math.round(stats.birthtimeMs),
+      mtime: Math.round(stats.mtimeMs)
+    })
+  })
+
+  it('reach the renderer after another program writes a note and after mote saves it', async () => {
+    await utimes(join(root, 'b.md'), past / 1000, past / 1000)
+    vault.close()
+    const changes: VaultChange[] = []
+    const waiters: (() => void)[] = []
+    const next = (test: (change: VaultChange) => boolean): Promise<VaultChange> =>
+      new Promise((done) => {
+        const check = (): boolean => {
+          const found = changes.find(test)
+          if (found) done(found)
+          return Boolean(found)
+        }
+        if (!check()) waiters.push(() => void check())
+      })
+    vault = await Vault.open(root, (change) => {
+      changes.push(change)
+      waiters.forEach((wake) => wake())
+    })
+    expect(timesOf(vault.info().entries, 'b.md')).toMatchObject({ ctime: past, mtime: past })
+
+    // macOS starts the watcher a moment after open returns, so the write repeats until heard.
+    let written = writeFile(join(root, 'b.md'), 'external')
+    const retry = setInterval(() => {
+      written = writeFile(join(root, 'b.md'), 'external')
+    }, 250)
+    const external = await next((change) => {
+      const entry = timesOf(change.entries, 'b.md') as { mtime: number } | undefined
+      return Boolean(entry && entry.mtime > past)
+    })
+    clearInterval(retry)
+    await written
+    expect(external.changed).toContain('b.md')
+    expect(timesOf(external.entries, 'b.md')).toMatchObject({ ctime: past })
+
+    expect(await vault.writeNote(p('b.md'), 'saved', sha(Buffer.from('external')))).toEqual({
+      ok: true,
+      hash: sha(Buffer.from('saved'))
+    })
+    const mtime = Math.round((await lstat(join(root, 'b.md'))).mtimeMs)
+    const saved = await next(
+      (change) => (timesOf(change.entries, 'b.md') as { mtime: number })?.mtime === mtime
+    )
+    expect(timesOf(saved.entries, 'b.md')).toEqual({
+      path: 'b.md',
+      kind: 'note',
+      ctime: past,
+      mtime
+    })
+    expect(mtime).toBeGreaterThan((timesOf(external.entries, 'b.md') as { mtime: number }).mtime)
+    expect(saved.changed).not.toContain('b.md')
   })
 })
 

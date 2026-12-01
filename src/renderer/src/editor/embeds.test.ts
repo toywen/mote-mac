@@ -150,7 +150,7 @@ beforeAll(async () => {
   const vault: VaultInfo = {
     dir: '/vault',
     config,
-    entries: [...notes.keys()].map((path) => ({ path, kind: 'note' }))
+    entries: [...notes.keys()].map((path) => ({ path, kind: 'note', ctime: 0, mtime: 0 }))
   }
   Object.assign(window, {
     mote: {

@@ -205,7 +205,9 @@ export class World {
   private info(): VaultInfo {
     return {
       dir: DIR,
-      entries: [...this.entries].sort().map((path) => ({ path, kind: 'note' as const })),
+      entries: [...this.entries]
+        .sort()
+        .map((path) => ({ path, kind: 'note' as const, ctime: 0, mtime: 0 })),
       config: {
         useMarkdownLinks: false,
         newLinkFormat: 'shortest',

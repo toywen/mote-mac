@@ -33,6 +33,7 @@ import { search } from '../core/search.ts'
 import { buildRenameMapping, rewriteNoteLinks } from '../core/rename.ts'
 import { extractLinks } from '../core/markdown.ts'
 import {
+  fileTimes,
   hash,
   kind,
   missing,
@@ -346,21 +347,24 @@ export class Vault {
     if (this.closed) return
     const removed: VaultPath[] = []
     let entries: VaultEntry[] | undefined
-    const structural = await Promise.all(
-      [...paths].map(async (path) => {
-        const before = this.entries.get(path)
-        const after = await lstat(join(this.dir, path)).catch((error: unknown) => {
+    const stats = await Promise.all(
+      [...paths].map((path) =>
+        lstat(join(this.dir, path)).catch((error: unknown) => {
           if (!missing(error)) throw error
           return null
         })
-        return (
-          before?.kind === 'folder' ||
-          after?.isDirectory() ||
-          Boolean(before) !== Boolean(after?.isFile())
-        )
-      })
+      )
     )
-    if (rescan || structural.some(Boolean)) {
+    const structural = [...paths].some((path, i) => {
+      const before = this.entries.get(path)
+      const after = stats[i]
+      return (
+        before?.kind === 'folder' ||
+        after?.isDirectory() ||
+        Boolean(before) !== Boolean(after?.isFile())
+      )
+    })
+    if (rescan || structural) {
       const previous = this.entries
       this.entries = await this.scan()
       entries = [...this.entries.values()]
@@ -382,6 +386,19 @@ export class Vault {
           paths.add(path)
         }
       }
+    } else {
+      // A file written in place keeps its path, so only its times tell the file tree.
+      let timed = false
+      for (const [i, path] of [...paths].entries()) {
+        const before = this.entries.get(path)
+        const after = stats[i]
+        if (!before || before.kind === 'folder' || !after) continue
+        const times = fileTimes(after)
+        if (times.ctime === before.ctime && times.mtime === before.mtime) continue
+        this.entries.set(path, { ...before, ...times })
+        timed = true
+      }
+      if (timed) entries = [...this.entries.values()]
     }
     await this.indexNotes(
       [...paths].flatMap((path) => {
@@ -418,6 +435,11 @@ export class Vault {
 
   filePath(path: VaultPath): Promise<InVault> {
     return locate(this.dir, path)
+  }
+
+  // The entry of a file mote just wrote, with its times from the disk.
+  private async fileEntry(path: VaultPath): Promise<VaultEntry> {
+    return { path, kind: kind(path), ...fileTimes(await lstat(join(this.dir, path))) }
   }
 
   private async folder(folder: string): Promise<void> {
@@ -468,7 +490,7 @@ export class Vault {
       await createFile(await locate(this.dir, candidatePath))
 
       this.ownWrites.set(candidatePath, hash(Buffer.alloc(0)))
-      this.entries.set(candidatePath, { path: candidatePath, kind: 'note' })
+      this.entries.set(candidatePath, await this.fileEntry(candidatePath))
       this.indexFiles()
       this.index.set(candidatePath, '')
       this.notify({
@@ -490,7 +512,7 @@ export class Vault {
       await createFile(await locate(this.dir, targetPath), data)
 
       this.ownWrites.set(targetPath, hash(data))
-      this.entries.set(targetPath, { path: targetPath, kind: 'file' })
+      this.entries.set(targetPath, await this.fileEntry(targetPath))
       this.indexFiles()
 
       this.notify({
@@ -653,15 +675,14 @@ export class Vault {
         const oldEntry = this.entries.get(oldP)
         this.entries.delete(oldP)
         if (oldEntry) {
-          this.entries.set(newP, { path: newP, kind: oldEntry.kind })
+          // A move keeps the file's birth time and modification time.
+          this.entries.set(newP, { ...oldEntry, path: newP })
           if (oldEntry.kind === 'note') {
             this.index.move(oldP, newP)
             const ownHash = this.ownWrites.get(oldP)
             this.ownWrites.delete(oldP)
             if (ownHash) this.ownWrites.set(newP, ownHash)
           }
-        } else {
-          this.entries.set(newP, { path: newP, kind: kind(newP) })
         }
       }
       this.indexFiles()
@@ -829,7 +850,7 @@ export class Vault {
       }
       const added = !this.entries.has(clean)
       if (added) {
-        this.entries.set(clean, { path: clean, kind: kind(clean) })
+        this.entries.set(clean, await this.fileEntry(clean))
         this.indexFiles()
       }
       if (note) {
@@ -933,7 +954,7 @@ export class Vault {
       }
       const created = !this.entries.has(path)
       if (created) {
-        this.entries.set(path, { path, kind: 'note' })
+        this.entries.set(path, await this.fileEntry(path))
         this.indexFiles()
       }
       this.ownWrites.set(path, hash(bytes))

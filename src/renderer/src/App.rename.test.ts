@@ -18,7 +18,7 @@ const version = (text: string): NoteVersion => ({ text, hash: `#${text}` as Cont
 const disk = new Map<VaultPath, string>()
 let listener: ((change: VaultChange) => void) | undefined
 const entries = (): VaultChange['entries'] =>
-  [...disk.keys()].sort().map((p) => ({ path: p, kind: 'note' as const }))
+  [...disk.keys()].sort().map((p) => ({ path: p, kind: 'note' as const, ctime: 0, mtime: 0 }))
 const send = (change: Omit<VaultChange, 'dir'>): void => listener?.({ dir: DIR, ...change })
 
 const main: Partial<MoteApi> = {
