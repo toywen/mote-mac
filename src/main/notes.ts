@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { constants, type Dirent, type Stats } from 'node:fs'
-import { lstat, open, readdir } from 'node:fs/promises'
+import { constants, lstat, type Dirent, type Stats } from 'node:fs'
+import { open, readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import {
   parseVaultPath,
@@ -34,16 +34,23 @@ export function fileTimes(stats: Stats): FileTimes {
   return { ctime: Math.round(stats.birthtimeMs), mtime: Math.round(stats.mtimeMs) }
 }
 
+// Null for a file that is gone. Uses the callback lstat: for 10,000 files, the one in fs/promises
+// takes twice as long.
+function timesAt(path: string): Promise<FileTimes | null> {
+  return new Promise((done, fail) =>
+    lstat(path, (error, stats) => {
+      if (!error) done(fileTimes(stats))
+      else if (missing(error)) done(null)
+      else fail(error)
+    })
+  )
+}
+
 // The times of each file in a folder, read at once. Null for a folder, a link, or a file now gone.
 function timesOf(dir: string, entries: Dirent[]): Promise<(FileTimes | null)[]> {
   return Promise.all(
     entries.map((entry) =>
-      entry.isFile() && !entry.name.startsWith('.')
-        ? lstat(join(dir, entry.name)).then(fileTimes, (error: unknown) => {
-            if (missing(error)) return null
-            throw error
-          })
-        : null
+      entry.isFile() && !entry.name.startsWith('.') ? timesAt(join(dir, entry.name)) : null
     )
   )
 }
