@@ -80,17 +80,21 @@ test('随手记 adds a paragraph under a heading of today’s daily note, and Ta
     await expect(box).toHaveValue('')
     await expect.poll(() => panelShown(app)).toBe(false)
 
-    // Enter that picks the characters of an input method saves nothing.
+    // Enter that picks the characters of an input method saves nothing, and Esc that cancels
+    // them keeps the panel.
     await clickMenu(app)
     await expect.poll(() => panelShown(app)).toBe(true)
     await box.fill('还在打字')
-    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
-      await box.evaluate(
-        (el, init) =>
-          el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...init })),
-        init
-      )
-    }
+    for (const key of ['Enter', 'Escape'])
+      for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+        await box.evaluate(
+          (el, init) => el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })),
+          { key, ...init }
+        )
+      }
+    // Main handles the panel's messages in order, so this answer comes after any hide.
+    await panel.evaluate(() => window.mote.captureTarget())
+    expect(await panelShown(app)).toBe(true)
     // Esc hides the panel and keeps the text for next time.
     await box.press('Escape')
     await expect.poll(() => panelShown(app)).toBe(false)

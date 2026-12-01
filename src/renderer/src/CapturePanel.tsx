@@ -66,6 +66,8 @@ export default function CapturePanel(): React.JSX.Element {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
+      // Esc in an input method's composition cancels the composition, not the panel.
+      if (event.isComposing || event.keyCode === 229) return
       if (event.key === 'Escape') window.mote.hideCapture()
     }
     document.addEventListener('keydown', onKey)
