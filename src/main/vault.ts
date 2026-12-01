@@ -31,7 +31,7 @@ import {
   missing,
   noteVersion,
   readNoteFile,
-  readNoteFiles,
+  readNoteTexts,
   scanVault
 } from './notes.ts'
 import {
@@ -43,6 +43,11 @@ import {
   overwrite,
   type InVault
 } from './vaultFs.ts'
+
+// How long one slice of background parsing holds the main process.
+const PARSE_SLICE_MS = 4
+// How many notes a rename reads and rewrites at once.
+const REWRITE_CONCURRENCY = 16
 
 export type RenameJournal = {
   dir: string
@@ -137,7 +142,13 @@ async function readConfig(root: string): Promise<VaultConfig> {
 
 export class Vault {
   private entries = new Map<VaultPath, VaultEntry>()
-  private readonly index = new NoteIndex()
+  private readonly index = new NoteIndex(() => this.parseLater())
+  // Settles once every note found at open is in the index. Queries that read note text wait for it.
+  private loaded: Promise<void> = Promise.resolve()
+  private parsing?: NodeJS.Immediate
+  // Whether an operation of the queue is running. Background parsing waits for it.
+  private busy = false
+  private readonly parsedWaiters: (() => void)[] = []
   private readonly ownWrites = new Map<VaultPath, ContentHash>()
   private readonly pending = new Set<VaultPath>()
   private readonly listeners = new Set<(change: DiskChange) => void>()
@@ -170,8 +181,14 @@ export class Vault {
       await vault.run(async () => {
         vault.entries = await vault.scan()
         vault.indexFiles()
-        await vault.indexNotes([...vault.entries.values()].filter((e) => e.kind === 'note'))
       })
+      // Open returns before the notes are read, so the window shows the file list at once.
+      // Parsing may use the time this spends waiting on the disk.
+      vault.loaded = vault.run(
+        () => vault.indexNotes([...vault.entries.values()].filter((e) => e.kind === 'note')),
+        false
+      )
+      vault.loaded.catch(() => {})
       if (journal) {
         const saved = await journal.read()
         if (saved && saved.dir === vault.dir) {
@@ -197,10 +214,43 @@ export class Vault {
     this.closed = true
     this.watcher?.close()
     clearTimeout(this.timer)
+    clearImmediate(this.parsing)
+    this.parsedWaiters.splice(0).forEach((done) => done())
   }
 
-  private run<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(operation)
+  // Parses waiting notes a slice at a time between other events, so backlinks and tags are ready
+  // when asked for and IPC never waits more than one slice. An operation of the queue goes first.
+  private parseLater(): void {
+    if (this.parsing || this.closed || this.busy) return
+    this.parsing = setImmediate(() => {
+      this.parsing = undefined
+      if (this.closed || this.busy) return
+      if (this.index.parseSome(PARSE_SLICE_MS)) this.parseLater()
+      else this.parsedWaiters.splice(0).forEach((done) => done())
+    })
+  }
+
+  // Settles once background parsing has caught up. Only for speed: queries are right either way.
+  // An operation of the queue must not wait for it, since parsing waits for the operation.
+  private async parsed(): Promise<void> {
+    await this.loaded
+    if (this.index.parsedAll() || this.closed) return
+    await new Promise<void>((done) => {
+      this.parsedWaiters.push(done)
+      this.parseLater()
+    })
+  }
+
+  private run<T>(operation: () => Promise<T>, pausesParsing = true): Promise<T> {
+    const result = this.queue.then(async () => {
+      this.busy = pausesParsing
+      try {
+        return await operation()
+      } finally {
+        this.busy = false
+        this.parseLater()
+      }
+    })
     this.queue = result.catch(() => {})
     return result
   }
@@ -216,38 +266,43 @@ export class Vault {
 
   private async indexNotes(notes: VaultEntry[]): Promise<void> {
     const paths = notes.map((entry) => entry.path)
-    const versions = await readNoteFiles(this.dir, paths)
+    const texts = await readNoteTexts(this.dir, paths)
     paths.forEach((path, i) => {
-      const version = versions[i]
-      if (version) this.index.set(path, version.text)
+      const text = texts[i]
+      if (text !== null) this.index.set(path, text)
       else this.index.delete(path)
     })
   }
 
-  search(query: string, limit: number): SearchResult {
+  async search(query: string, limit: number): Promise<SearchResult> {
+    await this.loaded
     return search(this.index.entries(), String(query), Math.max(1, Math.floor(Number(limit) || 50)))
   }
 
   // The indexed text of each note that is in the index, in the order asked. The assistant reads
   // daily notes from here, so a question never waits on the disk.
-  noteTexts(paths: readonly VaultPath[]): { path: VaultPath; text: string }[] {
+  async noteTexts(paths: readonly VaultPath[]): Promise<{ path: VaultPath; text: string }[]> {
+    await this.loaded
     return paths.flatMap((path) => {
       const note = this.index.get(path)
       return note ? [{ path, text: note.text }] : []
     })
   }
 
-  backlinks(path: VaultPath): Hit[] {
+  async backlinks(path: VaultPath): Promise<Hit[]> {
+    await this.loaded
     return this.index
       .backlinks(parseVaultPath(path))
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.from - b.from))
   }
 
-  listTags(): AiTagSummary[] {
+  async listTags(): Promise<AiTagSummary[]> {
+    await this.parsed()
     return this.index.listTags()
   }
 
-  notesWithTag(tag: string): VaultPath[] {
+  async notesWithTag(tag: string): Promise<VaultPath[]> {
+    await this.parsed()
     return this.index.notesWithTag(tag)
   }
 
@@ -363,19 +418,18 @@ export class Vault {
     }
   }
 
-  countInboundLinks(path: VaultPath): number {
+  async countInboundLinks(path: VaultPath): Promise<number> {
+    await this.loaded
     const clean = parseVaultPath(path)
     const entry = this.entries.get(clean)
     if (!entry) return 0
-    if (entry.kind === 'note') {
-      return this.backlinks(clean).length
-    }
+    if (entry.kind === 'note') return this.index.backlinks(clean).length
+    // For many notes, parsing the rest of the vault once beats a text scan per note.
+    await this.parsed()
     let total = 0
     const prefix = clean + '/'
     for (const [p, e] of this.entries) {
-      if (e.kind === 'note' && p.startsWith(prefix)) {
-        total += this.backlinks(p).length
-      }
+      if (e.kind === 'note' && p.startsWith(prefix)) total += this.index.backlinks(p).length
     }
     return total
   }
@@ -588,11 +642,7 @@ export class Vault {
         if (oldEntry) {
           this.entries.set(newP, { path: newP, kind: oldEntry.kind })
           if (oldEntry.kind === 'note') {
-            const noteData = this.index.get(oldP)
-            this.index.delete(oldP)
-            if (noteData) {
-              this.index.set(newP, noteData.text)
-            }
+            this.index.move(oldP, newP)
             const ownHash = this.ownWrites.get(oldP)
             this.ownWrites.delete(oldP)
             if (ownHash) this.ownWrites.set(newP, ownHash)
@@ -619,18 +669,24 @@ export class Vault {
         for (const newP of renames.values()) {
           if (this.entries.get(newP)?.kind === 'note') candidateNotes.add(newP)
         }
+        if (renames.size > 1) this.index.parseAll()
         for (const [oldP] of renames) {
           for (const [notePath] of this.index.mayLinkTo(oldP)) candidateNotes.add(notePath)
         }
 
-        for (const notePath of candidateNotes) {
+        const rewrite = async (notePath: VaultPath): Promise<void> => {
           const ent = this.entries.get(notePath)
-          if (!ent || ent.kind !== 'note') continue
+          if (!ent || ent.kind !== 'note') return
           const oldSourcePath = reverseMap.get(notePath) ?? notePath
           const currentVersion = await this.readNote(notePath)
-          if (!currentVersion) continue
+          if (!currentVersion) return
 
-          const links = extractLinks(currentVersion.text)
+          // The index has the links parsed already when it holds the same text.
+          const indexed = this.index.get(notePath)
+          const links =
+            indexed?.text === currentVersion.text
+              ? indexed.links
+              : extractLinks(currentVersion.text)
           const newText = rewriteNoteLinks(
             notePath,
             oldSourcePath,
@@ -653,6 +709,15 @@ export class Vault {
             }
           }
         }
+        // Each note is its own file, so several can be read and written at once.
+        const queue = [...candidateNotes]
+        let next = 0
+        const worker = async (): Promise<void> => {
+          while (next < queue.length) await rewrite(queue[next++])
+        }
+        await Promise.all(
+          Array.from({ length: Math.min(REWRITE_CONCURRENCY, queue.length) }, worker)
+        )
       }
 
       if (journal) {

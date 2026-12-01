@@ -262,8 +262,8 @@ describe('a Markdown link whose path is percent-encoded', () => {
     vault = await Vault.open(root, () => {})
   })
 
-  it('counts as a backlink', () => {
-    expect(vault.backlinks(p('my note.md')).map((hit) => hit.path)).toEqual(['c.md'])
+  it('counts as a backlink', async () => {
+    expect((await vault.backlinks(p('my note.md'))).map((hit) => hit.path)).toEqual(['c.md'])
   })
 
   it('follows the note when it is renamed', async () => {
@@ -282,7 +282,7 @@ describe('a change made outside mote', () => {
       void Vault.open(root, (change) => {
         if (change.changed.includes(p('b.md'))) {
           clearInterval(retry)
-          done(vault.backlinks(p('a.md')).map((hit) => hit.path))
+          void vault.backlinks(p('a.md')).then((hits) => done(hits.map((hit) => hit.path)))
         }
       }).then((opened) => {
         vault = opened
@@ -442,6 +442,69 @@ describe('a note whose bytes are not UTF-8', () => {
         await reaches(heard, paths, 'the subscriber')
       }),
       { numRuns: 12 }
+    )
+  }, 60_000)
+})
+
+describe('a vault that has just opened', () => {
+  // Notes link to the hub and carry a word only they hold. Some are saved by mote at once.
+  // Filler notes, read after them, keep the vault reading its notes while the saves land.
+  const vaultShape = fc.record({
+    filler: fc.constantFrom(0, 50, 300),
+    notes: fc.array(fc.record({ links: fc.boolean(), crlf: fc.boolean() }), {
+      minLength: 1,
+      maxLength: 12
+    }),
+    saved: fc.array(fc.nat(), { maxLength: 6 }),
+    relinks: fc.boolean()
+  })
+
+  it('answers with every note on disk, and keeps what mote saves before the notes are read', async () => {
+    let run = 0
+    await fc.assert(
+      fc.asyncProperty(vaultShape, async ({ filler, notes, saved, relinks }) => {
+        run++
+        const dir = join(base, `fresh-${run}`)
+        await mkdir(dir)
+        await writeFile(join(dir, 'hub.md'), 'hub')
+        const paths = notes.map((_, i) => p(`n${i}.md`))
+        const texts = notes.map(({ links, crlf }, i) => {
+          const text = `old${run}x${i} ${links ? '[[hub]]' : ''}\nend`
+          return crlf ? text.replace('\n', '\r\n') : text
+        })
+        await Promise.all(paths.map((path, i) => writeFile(join(dir, path), texts[i])))
+        for (let i = 0; i < filler; i++) await writeFile(join(dir, `z${i}.md`), 'filler')
+
+        const opened = await Vault.open(dir, () => {})
+        try {
+          const picked = [...new Set(saved.map((n) => n % paths.length))]
+          const latest = [...texts]
+          const links = notes.map((note) => note.links)
+          const writes = picked.map((i) => {
+            latest[i] = `new${run}x${i} ${relinks ? '[[hub]]' : ''}`
+            links[i] = relinks
+            return opened.writeNote(paths[i], latest[i], sha(Buffer.from(texts[i])))
+          })
+          const early = opened.search(`old${run}x`, 100)
+          const earlyLinks = opened.backlinks(p('hub.md'))
+          for (const result of await Promise.all(writes)) expect(result.ok).toBe(true)
+
+          const unsaved = paths.filter((_, i) => !picked.includes(i))
+          expect((await early).groups.map((g) => g.path)).toEqual(expect.arrayContaining(unsaved))
+          expect((await earlyLinks).length).toBeGreaterThanOrEqual(
+            notes.filter((note, i) => note.links && !picked.includes(i)).length
+          )
+          const found = (await opened.search(`old${run}x`, 100)).groups.map((g) => g.path)
+          expect(found.sort()).toEqual([...unsaved].sort())
+          const now = (await opened.search(`new${run}x`, 100)).groups.map((g) => g.path)
+          expect(now.sort()).toEqual(picked.map((i) => paths[i]).sort())
+          const linking = (await opened.backlinks(p('hub.md'))).map((hit) => hit.path)
+          expect(linking.sort()).toEqual(paths.filter((_, i) => links[i]).sort())
+        } finally {
+          opened.close()
+        }
+      }),
+      { numRuns: 25 }
     )
   }, 60_000)
 })

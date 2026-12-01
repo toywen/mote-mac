@@ -61,7 +61,7 @@ async function runBenchmarks() {
     for (const q of queries) {
       for (let i = 0; i < 5; i++) {
         const t0 = performance.now()
-        vault.search(q, 50)
+        await vault.search(q, 50)
         const t1 = performance.now()
         searchTimes.push(t1 - t0)
       }
@@ -100,7 +100,7 @@ async function runBenchmarks() {
     const hubFrom = parseVaultPath('00_Inbox/Hub-Note.md')
     const hubTo = parseVaultPath('00_Inbox/Hub-Note-Renamed.md')
 
-    const initialBacklinks = vault.backlinks(hubFrom)
+    const initialBacklinks = await vault.backlinks(hubFrom)
     console.log(`   Found ${initialBacklinks.length} initial backlinks pointing to Hub-Note.`)
     if (initialBacklinks.length !== 100) {
       throw new Error(`Expected exactly 100 backlinks, but got ${initialBacklinks.length}`)
@@ -113,7 +113,7 @@ async function runBenchmarks() {
     console.log(`   Rename took: ${renameMs.toFixed(1)}ms`)
 
     // Verify rewritten links
-    const newBacklinks = vault.backlinks(hubTo)
+    const newBacklinks = await vault.backlinks(hubTo)
     console.log(
       `   After rename, found ${newBacklinks.length} backlinks pointing to Hub-Note-Renamed.`
     )

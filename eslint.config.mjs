@@ -57,7 +57,7 @@ export default defineConfig(
     }
   },
   {
-    files: ['tools/**/*.mjs', '.claude/skills/**/*.mjs'],
+    files: ['tools/**/*.mjs', '.claude/skills/**/*.{mjs,js}'],
     rules: {
       '@typescript-eslint/explicit-function-return-type': 'off'
     }

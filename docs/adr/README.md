@@ -42,5 +42,6 @@ ADR（Architecture Decision Record）是架构决策记录。每个文件记一�
 | [0029](0029-public-registration-and-login.md)                             | 同步服务公开注册，用户用用户名和密码登录                  | 被 0030 替代（证书部分）     |
 | [0030](0030-plain-http-and-address-in-settings-file.md)                   | 现阶段同步走 HTTP，服务器地址放在配置文件                 | 已实现，替代 0029 的证书部分 |
 | [0031](0031-assistant-uses-deepseek-from-main.md)                         | 助手用 DeepSeek，只在主进程里联网                         | 被 0032 替代（范围选择部分） |
-| [0032](0032-assistant-at-mentions-and-vault-scope.md)                     | 助手支持 @ 随打随引与全库默认范围                         | 已实现，替代 0031 的范围部分 |
+| [0032](0032-assistant-at-mentions-and-vault-scope.md)                     | 助手支持 @ 随打随引与全库默认范围                         | 已实现，标签部分被 0033 替代 |
+| [0033](0033-background-index.md)                                          | 打开笔记库先显示文件列表，链接和标签在后台解析            | 已实现，替代 0032 的标签部分 |
 | [0034](0034-open-on-todays-daily-note.md)                                 | 打开笔记库就在今天的日记里，日记输入后才写盘              | 已实现                       |
