@@ -387,8 +387,36 @@ body {
   justify-content: flex-start;
 }
 
+/* Positioned, so the sidebar toggle inside it can stand on the sidebar's edge, which is the
+   header's left edge. */
 .editor .pane-header {
+  position: relative;
   transition: padding-left 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The sidebar toggle sits at the right end of the sidebar's top strip, level with the window
+   buttons, its icon centered over the last vault button below: 1px border, 8px padding and half a
+   22px button make 20px, plus half of this 26px button. When the sidebar closes the toggle slides
+   on the sidebar's curve to just after the window buttons, and in full screen to where they were. */
+.sidebar-toggle {
+  position: absolute;
+  top: 9px;
+  left: 0;
+  z-index: 25;
+  translate: -33px 0;
+  transition:
+    translate 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    background 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
+}
+
+.sidebar-hidden .sidebar-toggle {
+  translate: 76px 0;
+}
+
+.full-screen .sidebar-hidden .sidebar-toggle {
+  translate: 14px 0;
 }
 
 /* The line under the editor's header shows only once the note scrolls under it. */
@@ -409,21 +437,15 @@ body {
   }
 }
 
+/* With the sidebar closed, the tabs start 8px after the toggle. */
 .sidebar-hidden .editor .pane-header {
-  padding-left: 78px;
+  padding-left: 110px;
 }
 
-/* In full screen macOS hides the window buttons, so the strip kept for them goes too. The vault
-   row takes its place, as tall as the tab bar beside it. */
-.full-screen .sidebar .pane-header {
-  display: none;
-}
-.full-screen .vault-header {
-  min-height: 44px;
-  box-sizing: border-box;
-}
+/* In full screen macOS hides the window buttons. The strip kept for them stays, so nothing in the
+   sidebar moves. */
 .full-screen .sidebar-hidden .editor .pane-header {
-  padding-left: 14px;
+  padding-left: 48px;
 }
 
 .editor-title {
@@ -821,8 +843,8 @@ svg.lucide {
   background: var(--hover);
 }
 
-/* When the sidebar is too narrow for the buttons beside a readable name, they move to a row of
-   their own. */
+/* When the sidebar is too narrow for the buttons beside a readable name, all but 新建笔记 go into
+   the ⋯ menu. In a window too narrow even for that, the buttons left move to a row of their own. */
 .vault-header {
   display: flex;
   flex-wrap: wrap;
@@ -831,6 +853,16 @@ svg.lucide {
   padding: 6px 8px 6px;
   gap: 4px;
   flex-shrink: 0;
+  container-type: inline-size;
+  /* The line under the row shows only once the tree scrolls under it. */
+  border-bottom: 1px solid transparent;
+  animation: header-line linear both;
+  animation-timeline: --tree-scroll;
+  animation-range: 0 24px;
+}
+
+.pane.sidebar {
+  timeline-scope: --tree-scroll;
 }
 
 .vault-switcher-trigger {
@@ -839,7 +871,10 @@ svg.lucide {
   gap: 6px;
   /* The seal, the chevron, the gaps and the padding take 56px; 40px more shows the name's start. */
   min-width: 96px;
-  flex: 1 1 96px;
+  /* It hugs the name, so its hover patch ends where the name ends. At its widest it takes what the
+     buttons and the 4px gap leave, so they go to a row of their own only when even 96px is left. */
+  flex: 0 1 auto;
+  max-width: calc(100% - 118px);
   height: 28px;
   padding: 0 6px;
   border: 0;
@@ -933,6 +968,23 @@ svg.lucide {
 .vault-actions .icon-button:hover {
   color: var(--text);
   background: var(--hover);
+}
+
+.vault-actions .vault-more {
+  display: none;
+}
+
+/* 214px fits the name's 96px, the gap and the five buttons with 1px between them. */
+@container (width < 214px) {
+  .vault-actions .in-more {
+    display: none;
+  }
+  .vault-actions .vault-more {
+    display: inline-flex;
+  }
+  .vault-switcher-trigger {
+    max-width: calc(100% - 49px);
+  }
 }
 
 .tree-input {
@@ -1111,6 +1163,7 @@ svg.lucide {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 4px 6px 16px;
+  scroll-timeline: --tree-scroll block;
 }
 
 .file-tree {
