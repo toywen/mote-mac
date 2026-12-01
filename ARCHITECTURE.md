@@ -40,11 +40,11 @@
 | `src/core/search.ts`         | 全文搜索：分词、引号短语、不分大小写的子串匹配、按文件名排序                                                                                                                      |
 | `src/core/updaterTypes.ts`   | 语义化版本解析、对比与更新状态机类型                                                                                                                                              |
 | `src/core/hits.ts`           | 命中位置的预览行和按笔记分组                                                                                                                                                      |
-| `src/core/noteIndex.ts`      | 笔记索引：每篇笔记的规范化文本、链接和标签，反向链接和按标签查询。不缓存反向链接，每次查询重新解析                                                                                |
+| `src/core/noteIndex.ts`      | 笔记索引：每篇笔记的规范化文本、链接和标签，反向链接和按标签查询。链接表只记解析过的笔记，没解析的笔记查反向链接时扫文本。`parseSome` 供后台解析调用。笔记按搜索结果的顺序排好    |
 | `src/core/autosave.ts`       | 自动保存的两个时间常量。渲染进程和 verify-mote 的脚本都从这里读                                                                                                                   |
 | `src/main/index.ts`          | 窗口、IPC 处理                                                                                                                                                                    |
 | `src/main/updater.ts`        | GitHub Releases 检查、流式下载、平滑更新替换脚本生成与 IPC 处理                                                                                                                   |
-| `src/main/vault.ts`          | 打开笔记库、读取笔记库配置、监听外部修改、按哈希读写笔记。给同步模块列出文件、按字节读写、转发文件监听                                                                            |
+| `src/main/vault.ts`          | 打开笔记库、读取笔记库配置、监听外部修改、按哈希读写笔记。打开时扫完目录就返回，笔记文本在队列里接着读。安排后台解析。给同步模块列出文件、按字节读写、转发文件监听                |
 | `src/main/vaultFs.ts`        | 改动笔记库文件的唯一模块。`locate` 和 `ensureFolder` 给出 `InVault` 路径，路上的文件夹是符号链接就拒绝。新建、覆盖、移动都只收 `InVault`。lint 禁止别的文件引入会写盘的 `fs` 函数 |
 | `src/main/appData.ts`        | mote 自己的文件：机器级设置和改名 journal，都在 `~/Library/Application Support/mote`                                                                                              |
 | `src/main/fileProtocol.ts`   | `mote-file://` 的处理函数。只返回当前笔记库里的图片文件                                                                                                                           |
@@ -171,6 +171,8 @@
 - 实时预览只有一个字段画装饰。显示源码的规则只写在 `livePreview.ts`：实时预览下、编辑器有焦点、选区碰到元素的范围。阅读模式下从不显示源码。
 - 链接解析以 Obsidian 的 `app.metadataCache.resolvedLinks` 为准，不靠猜。见 ADR 0003。
 - 全文搜索在内存里做子串匹配。见 ADR 0004。
+- 查询结果不依赖后台解析的进度。没解析的笔记照旧扫文本，解析只让查询变快。后台解析每片不超过 4 毫秒，队列里有操作在跑时暂停。见 ADR 0033。
+- 要读笔记文本的查询，先等打开时的读取做完。读取排在队列最前面，所以打开后马上保存的内容不会被读到的旧内容盖掉。
 
 **安全**
 
