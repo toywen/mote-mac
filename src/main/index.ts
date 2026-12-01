@@ -63,6 +63,14 @@ import { dailyNotesIn, localDate, resolveScopePaths } from '../core/ai'
 
 app.setName('mote')
 
+// `npm run dev` runs node_modules' unsigned Electron. Reading the keychain from it makes macOS ask
+// for the login password. So dev keeps its own settings and a fake keychain, and never reads the
+// tokens the installed app sealed.
+if (process.env['ELECTRON_RENDERER_URL']) {
+  app.setPath('userData', join(app.getPath('appData'), 'mote-dev'))
+  app.commandLine.appendSwitch('use-mock-keychain')
+}
+
 const windows = new Set<BrowserWindow>()
 const vaults = new Map<string, Vault>()
 const syncControllers = new Map<string, SyncController>()
