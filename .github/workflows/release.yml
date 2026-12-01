@@ -16,7 +16,8 @@ jobs:
   build-and-release:
     name: Build & Release macOS
     needs: checks
-    runs-on: macos-latest
+    # Intel, as in ci.yml, which says why. It builds the arm64 and universal apps too.
+    runs-on: macos-15-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
