@@ -7,7 +7,17 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readdirSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -136,15 +146,18 @@ function blobCount() {
 await startServer()
 const serverUrl = `https://127.0.0.1:${port}`
 
-/** Counts uploads, and can hold an upload back to stand in for a slow link. */
-function counting(remote) {
-  const counts = { puts: 0, putBytes: 0, putsInFlight: 0 }
+/** Counts uploads and commits, and can hold an upload back to stand in for a slow link. */
+function counting(remote, counts = { puts: 0, putBytes: 0, putsInFlight: 0, commits: 0 }) {
   const hooks = { holdPutMs: 0, onPutStart: () => {} }
   return {
     counts,
     hooks,
     remote: {
       ...remote,
+      async commit(item) {
+        counts.commits++
+        return remote.commit(item)
+      },
       async putBlob(hash, bytes) {
         counts.puts++
         counts.putBytes += bytes.length
@@ -178,7 +191,8 @@ async function startDevice(device) {
     vaultId,
     deviceName: device.name
   }
-  const wrapped = counting(createRemote(config))
+  // A restarted device keeps counting where it stopped.
+  const wrapped = counting(createRemote(config), device.counts ?? undefined)
   device.counts = wrapped.counts
   device.hooks = wrapped.hooks
   device.sync = new Sync({
@@ -317,6 +331,28 @@ scenario('延迟：甲停止输入后，乙的磁盘出现同样的字节', asyn
   check(Math.max(...times) < 3000, `最慢 ${Math.max(...times)} ms，小于 3000 ms`)
 })
 
+/** The file's 创建时间 and 修改时间, from lstat, rounded to ms as mote reads them. */
+async function timesOf(device, path) {
+  const stats = await lstat(join(device.dir, path))
+  return { ctime: Math.round(stats.birthtimeMs), mtime: Math.round(stats.mtimeMs) }
+}
+const iso = (ms) => (ms === null ? 'null' : `${new Date(ms).toISOString()} (${ms})`)
+const showTimes = (t) => `创建 ${iso(t.ctime)}，修改 ${iso(t.mtime)}`
+const sameTimes = (a, b) => a.ctime === b.ctime && a.mtime === b.mtime
+
+/** Gives a file older times, the way a file written long ago has them. */
+async function age(dir, path, times) {
+  await utimes(join(dir, path), new Date(times.ctime), new Date(times.ctime))
+  await utimes(join(dir, path), new Date(times.mtime), new Date(times.mtime))
+}
+
+/** What the sync service keeps for a path right now. */
+async function serverRecord(path) {
+  const remote = createRemote({ serverUrl, certPem, token: tokens.乙, vaultId })
+  const { changes } = await remote.changes(0)
+  return changes.find((change) => change.path === path)
+}
+
 /** Stops the server, lets both devices change a note while offline, and starts the server again. */
 async function offline(changeA, changeB) {
   await stopServer()
@@ -328,6 +364,7 @@ async function offline(changeA, changeB) {
   const b = await changeB()
   await sleep(2000) // past the upload delay, so both tried and found the server gone
   const pendingBefore = [status(A).pending, status(B).pending]
+  const restartedAt = Date.now()
   await startServer()
   const reconnect = await waitFor(
     'both online',
@@ -337,7 +374,7 @@ async function offline(changeA, changeB) {
     70_000
   )
   say(`  服务端恢复后 ${reconnect} ms 两边都重连上`)
-  return { a, b, pendingBefore }
+  return { a, b, pendingBefore, restartedAt }
 }
 
 scenario('同步-1：断线后两边改同一篇的不同段，重连后都在', async () => {
@@ -440,6 +477,138 @@ scenario('50M 附件上传时，笔记的延迟仍在 3 秒内', async () => {
   check(sha(await file(B, path)) === sha(big), `附件在笔记之后 ${arrived} ms 到乙，字节相同`)
   A.hooks.holdPutMs = 0
   await settled(A, B)
+})
+
+const { fileTimes } = await createRemote({
+  serverUrl,
+  certPem,
+  token: tokens.甲,
+  vaultId
+}).listVaults()
+const timesScenario = (name, run) =>
+  scenario(name, async () => {
+    if (!fileTimes) return say('  跳过：这个同步服务不存文件时间（fileTimes 不是 true）')
+    await run()
+  })
+const OLD = {
+  ctime: Date.UTC(2019, 2, 3, 4, 5, 6, 789),
+  mtime: Date.UTC(2021, 7, 8, 9, 10, 11, 12)
+}
+
+timesScenario('同步-2（a）：甲建的笔记，乙拿到同样的创建时间和修改时间', async () => {
+  const path = '文件时间.md'
+  await writeFile(join(A.dir, path), '一篇写于 2019 年的笔记\n')
+  await age(A.dir, path, OLD)
+  await waitFor('乙 has it', async () => (await file(B, path)) !== null)
+  await settled(A, B)
+  const [a, b] = [await timesOf(A, path), await timesOf(B, path)]
+  say(`  甲 stat：${showTimes(a)}`)
+  say(`  乙 stat：${showTimes(b)}`)
+  check(sameTimes(a, OLD), '甲的时间是设上的旧时间')
+  check(sameTimes(b, a), '乙的创建时间和修改时间都等于甲的，精确到毫秒')
+})
+
+timesScenario('同步-2（b）：甲改了笔记，乙的修改时间跟上，创建时间不变', async () => {
+  const path = '文件时间.md'
+  const bytes = await edit(A, path, (text) => text + '今天补一句\n')
+  const a = await timesOf(A, path)
+  await waitFor('乙 has the edit', async () => (await file(B, path))?.equals(bytes))
+  await settled(A, B)
+  const b = await timesOf(B, path)
+  say(`  甲 stat：${showTimes(a)}`)
+  say(`  乙 stat：${showTimes(b)}`)
+  check(a.ctime === OLD.ctime && a.mtime > OLD.mtime, '甲原地改写：创建时间不变，修改时间是现在')
+  check(b.mtime === a.mtime, '乙的修改时间等于甲的新修改时间')
+  check(b.ctime === OLD.ctime, '乙的创建时间不变')
+})
+
+timesScenario(
+  '同步-2（c）：服务端记录没有时间，两边补交后都是最早的时间，重跑不再提交',
+  async () => {
+    const path = '补交时间.md'
+    const bytes = Buffer.from('在服务端存时间之前就同步过的笔记\n')
+    for (const d of [A, B]) await d.sync.stop()
+    // 甲很早就写了它，乙的副本是后来下载的。
+    const later = { ctime: OLD.ctime + 400 * 86_400_000, mtime: OLD.mtime + 30 * 86_400_000 }
+    await writeFile(join(A.dir, path), bytes)
+    await age(A.dir, path, OLD)
+    await writeFile(join(B.dir, path), bytes)
+    await age(B.dir, path, later)
+    // 不带时间的客户端提交了这篇笔记，所以服务端的记录没有时间。
+    const old = createRemote({ serverUrl, certPem, token: tokens.甲, vaultId })
+    await old.putBlob(sha(bytes), bytes)
+    const { seq } = await old.commit({ path, hash: sha(bytes), baseSeq: 0, deleted: false })
+    const before = await serverRecord(path)
+    say(`  补交前服务端：seq ${before.seq}，${showTimes(before)}`)
+    check(before.ctime === null && before.mtime === null, '服务端的记录没有时间')
+    say(`  补交前甲 stat：${showTimes(await timesOf(A, path))}`)
+    say(`  补交前乙 stat：${showTimes(await timesOf(B, path))}`)
+    // 乙先连上，先交上它较晚的时间；甲后连上，交上更早的。
+    const commits = () => A.counts.commits + B.counts.commits
+    const start = commits()
+    await startDevice(B)
+    await settled(B)
+    await startDevice(A)
+    await settled(A, B)
+    const after = await serverRecord(path)
+    const [a, b] = [await timesOf(A, path), await timesOf(B, path)]
+    say(`  补交后服务端：seq ${seq} → ${after.seq}，${showTimes(after)}`)
+    say(`  补交后甲 stat：${showTimes(a)}`)
+    say(`  补交后乙 stat：${showTimes(b)}`)
+    say(`  这一轮两台设备共提交 ${commits() - start} 次`)
+    check(after.hash === sha(bytes), '服务端的内容没变')
+    check(sameTimes(after, OLD), '服务端存的是两边里最早的创建时间和修改时间')
+    check(sameTimes(a, OLD) && sameTimes(b, OLD), '两边都是最早的时间')
+    check(
+      (await file(B, path)).equals(bytes) && (await file(A, path)).equals(bytes),
+      '两边的字节没变'
+    )
+    const rerun = commits()
+    const vaultSeq = async () => (await old.listVaults()).vaults[0].seq
+    const seqBefore = await vaultSeq()
+    for (const d of [A, B]) await d.sync.stop()
+    await startDevice(A)
+    await startDevice(B)
+    await settled(A, B)
+    say(
+      `  重跑：两台设备提交 ${commits() - rerun} 次，笔记库 seq ${seqBefore} → ${await vaultSeq()}`
+    )
+    check(commits() === rerun && (await vaultSeq()) === seqBefore, '重跑什么也不提交')
+  }
+)
+
+timesScenario('同步-2（d）：两边同时改，合并后的修改时间是合并的时间', async () => {
+  const path = '合并时间.md'
+  await writeFile(join(A.dir, path), paragraphs(3, '合并时间'))
+  await waitFor('乙 has it', async () => (await file(B, path)) !== null)
+  await settled(A, B)
+  const born = await timesOf(A, path)
+  say(`  合并前甲 stat：${showTimes(born)}`)
+  say(`  合并前乙 stat：${showTimes(await timesOf(B, path))}`)
+  let edited = 0
+  const { restartedAt } = await offline(
+    () => edit(A, path, (text) => text.replace('第 1 段 合并时间', '第 1 段【甲】')),
+    async () => {
+      const bytes = await edit(B, path, (text) => text.replace('第 3 段 合并时间', '第 3 段【乙】'))
+      edited = Date.now()
+      return bytes
+    }
+  )
+  await waitFor('merged on both', async () => {
+    const [a, b] = [await file(A, path), await file(B, path)]
+    return a && b && a.equals(b) && String(a).includes('【甲】') && String(a).includes('【乙】')
+  })
+  await settled(A, B)
+  const [a, b] = [await timesOf(A, path), await timesOf(B, path)]
+  say(`  两边改完：${iso(edited)}；服务端重启：${iso(restartedAt)}`)
+  say(`  合并后甲 stat：${showTimes(a)}`)
+  say(`  合并后乙 stat：${showTimes(b)}`)
+  check(sameTimes(a, b), '两边的创建时间和修改时间相同')
+  check(
+    a.mtime >= restartedAt && a.mtime > edited,
+    '修改时间是合并的时间：晚于两边的改动和服务端重启'
+  )
+  check(a.ctime === born.ctime, '创建时间还是甲最初的')
 })
 
 scenario('清空甲的笔记库文件夹，同步停下，乙的文件都在', async () => {

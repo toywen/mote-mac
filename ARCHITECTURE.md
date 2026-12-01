@@ -46,14 +46,14 @@
 | `src/main/index.ts`          | 窗口、IPC 处理                                                                                                                                                                    |
 | `src/main/capture.ts`        | 随手记的面板窗口、菜单栏的「墨」和全局快捷键 `⌃⌥N`。它选笔记库和日期，经 `Vault.addToDaily` 写今天的日记                                                                          |
 | `src/main/updater.ts`        | GitHub Releases 检查、流式下载、平滑更新替换脚本生成与 IPC 处理                                                                                                                   |
-| `src/main/vault.ts`          | 打开笔记库、读取笔记库配置、监听外部修改、按哈希读写笔记。打开时扫完目录就返回，笔记文本在队列里接着读。安排后台解析。给同步模块列出文件、按字节读写、转发文件监听                |
+| `src/main/vault.ts`          | 打开笔记库、读取笔记库配置、监听外部修改、按哈希读写笔记。打开时扫完目录就返回，笔记文本在队列里接着读。安排后台解析。给同步模块列出文件、按字节和时间读写、转发文件监听          |
 | `src/main/vaultFs.ts`        | 改动笔记库文件的唯一模块。`locate` 和 `ensureFolder` 给出 `InVault` 路径，路上的文件夹是符号链接就拒绝。新建、覆盖、移动都只收 `InVault`。lint 禁止别的文件引入会写盘的 `fs` 函数 |
 | `src/main/appData.ts`        | mote 自己的文件：机器级设置和改名 journal，都在 `~/Library/Application Support/mote`                                                                                              |
 | `src/main/fileProtocol.ts`   | `mote-file://` 的处理函数。只返回当前笔记库里的图片文件                                                                                                                           |
 | `src/main/notes.ts`          | 扫描文件和读取笔记。不引用 Electron，`tools/` 里的脚本也直接用它                                                                                                                  |
-| `src/main/sync.ts`           | 同步模块：上传、下载、合并、冲突文件、删除保护、断线重连。只经 `Vault` 读写笔记库。不引用 Electron，`tools/sync-sim.mjs` 直接跑它                                                 |
+| `src/main/sync.ts`           | 同步模块：上传、下载、合并、冲突文件、删除保护、断线重连、补交。上传和下载都带创建时间和修改时间。只经 `Vault` 读写笔记库。不引用 Electron，`tools/sync-sim.mjs` 直接跑它         |
 | `src/main/syncRemote.ts`     | 同步服务的客户端：HTTP 或 HTTPS 请求和 WebSocket。给了证书时两处都做证书固定，现阶段应用不给（ADR 0030）。`Remote` 接口让测试换成假的同步服务                                     |
-| `src/main/syncState.ts`      | 同步状态表的读写。先写临时文件再改名，读不出或属于别的服务器时当作空表                                                                                                            |
+| `src/main/syncState.ts`      | 同步状态表的读写。先写临时文件再改名，读不出或属于别的服务器时当作空表，没有时间的旧表从头再拉一次                                                                                |
 | `src/main/syncController.ts` | 管一个笔记库的 `Sync`：读设置启动、设置变了先停再起、把状态推给显示这个笔记库的窗口。写不进去时把问题写进状态行                                                                   |
 | `src/main/syncServer.ts`     | 同步服务的地址：内置的默认地址，`settings.json` 里 `syncServerUrl` 的读取和校验                                                                                                   |
 | `src/main/ai.ts`             | 助手的 DeepSeek 客户端：拼提示词、发请求、读流式回答。`settings.json` 里的 `aiBaseUrl` 换掉地址，测试用它接假服务                                                                 |
@@ -151,7 +151,7 @@
 - 库级配置保存在 `.mote/settings.json`，工作区状态保存在 `.mote/workspace.json`。从不写 `.obsidian`。
 - mote 机器级全局设置和 journal 存在 `~/Library/Application Support/mote`。
 - `npm run dev` 用 `~/Library/Application Support/mote-dev` 和假钥匙串。未签名的 dev Electron 不读正式版的钥匙串，所以不弹密码框。
-- 只在这些情况下改动笔记库：保存你编辑过的笔记，改名或移动，新建笔记或文件夹，存入新附件，把文件移到废纸篓，同步模块写入或删除同步来的文件，随手记把一段话加到今天的日记。同步模块的写入用 `Vault.writeFile`，删除用 `Vault.trash`，两者都先比较基准哈希。每一种都经过 `src/main/vaultFs.ts`，它不穿过符号链接。`src/main/vault.test.ts` 对 `Vault` 的每个公开方法检查这一条。
+- 只在这些情况下改动笔记库：保存你编辑过的笔记，改名或移动，新建笔记或文件夹，存入新附件，把文件移到废纸篓，同步模块写入或删除同步来的文件，随手记把一段话加到今天的日记。同步模块的写入用 `Vault.writeFile`，删除用 `Vault.trash`，两者都先比较基准哈希。`Vault.writeFile` 在同一个队列任务里写字节、设创建时间和修改时间；字节和磁盘上一样时只设时间。每一种都经过 `src/main/vaultFs.ts`，它不穿过符号链接。`src/main/vault.test.ts` 对 `Vault` 的每个公开方法检查这一条。
 - 新建笔记只建空的 `.md` 文件，路径要通过 `parseVaultPath`。待建笔记例外：它第一次保存时用 `O_CREAT | O_EXCL` 建文件并写入你输入的文字，缺的文件夹照下面的规则新建，文件已经存在就进入冲突。只打开、不输入的待建笔记不写盘。缺的文件夹从笔记库根目录起逐级新建，已有的必须是真的文件夹，不穿过符号链接。文件用 `O_CREAT | O_EXCL` 新建，已经存在就直接打开，不覆盖。主进程先更新条目和索引，再通知渲染进程。
 - 随手记只改今天的日记，用 `Vault.addToDaily`，在主进程的队列里写，不经过窗口的编辑器。它把一段话加到所选标题那一节的末尾，原有的字节、BOM 和换行都不变。日记不存在时，按上一篇日记的标题新建，缺的文件夹逐级新建，文件用 `O_CREAT | O_EXCL`。日记存在时，写之前再比一次磁盘哈希，和刚读到的不同就不写。不是 UTF-8 的日记不写，mote 不会按日记格式取名时也不写。写完先更新索引，再通知窗口。见 ADR 0035。
 - 除 `.mote/attachments/` 外，忽略所有以 `.` 开头的文件和文件夹。`parseVaultPath` 拒绝其他以 `.` 开头的路径。文件树对用户自动隐藏 `.mote/`。

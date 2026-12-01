@@ -1,7 +1,6 @@
 import type { SyncStatusView } from '../core/ipc'
-import { Sync, type SyncOptions, type SyncStatus } from './sync'
+import { Sync, type SyncOptions, type SyncStatus, type SyncVault } from './sync'
 import { createRemote, type Remote } from './syncRemote'
-import type { Vault } from './vault'
 import type { InVault } from './vaultFs'
 
 export type RuntimeSync = {
@@ -43,7 +42,7 @@ export class SyncController {
   private readonly listeners = new Set<(status: SyncStatusView) => void>()
 
   constructor(
-    private readonly vault: Pick<Vault, 'listFiles' | 'readFile' | 'writeFile' | 'trash' | 'subscribe'>,
+    private readonly vault: SyncVault,
     private readonly stateDir: string,
     private readonly deviceName: string,
     private readonly trash: (full: InVault) => Promise<void>,

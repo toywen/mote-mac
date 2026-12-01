@@ -1,7 +1,7 @@
-import { constants } from 'node:fs'
+import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, realpath, rename, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { parseVaultPath } from '../core/ipc.ts'
+import { parseVaultPath, type FileTimes } from '../core/ipc.ts'
 
 export type InVault = string & { readonly __brand: 'InVault' }
 
@@ -26,14 +26,30 @@ export async function ensureFolder(root: string, folder: string): Promise<InVaul
 }
 
 // Fails with EEXIST when anything is already there, a symlink included.
-export async function createFile(full: InVault, data?: Buffer): Promise<void> {
+export async function createFile(full: InVault, data?: Buffer, times?: FileTimes): Promise<void> {
   const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW
   const file = await open(full, flags, 0o666)
   try {
     if (data) await file.writeFile(data)
+    if (times) await setTimes(file, times)
   } finally {
     await file.close()
   }
+}
+
+// Rounded to whole milliseconds, as Obsidian reads them.
+export function timesOf(stats: Stats): FileTimes {
+  return { ctime: Math.round(stats.birthtimeMs), mtime: Math.round(stats.mtimeMs) }
+}
+
+// macOS has no call that sets the 创建时间, but a 修改时间 before it moves it back to that time.
+// So this sets the 修改时间 to the 创建时间 first, then to its own value. The 创建时间 only ever
+// moves earlier, and a 修改时间 before the 创建时间 becomes the 创建时间.
+export async function setTimes(file: FileHandle, times: FileTimes): Promise<void> {
+  const ctime = new Date(times.ctime)
+  await file.utimes(ctime, ctime)
+  const mtime = new Date(Math.max(times.mtime, times.ctime))
+  await file.utimes(mtime, mtime)
 }
 
 export function openExisting(full: InVault, access: 'read' | 'readWrite'): Promise<FileHandle> {
