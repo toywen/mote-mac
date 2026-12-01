@@ -1,17 +1,17 @@
 diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
-index 04595dd..b9defb1 100644
+index 0893535..2d54713 100644
 --- a/src/renderer/src/assets/main.css
 +++ b/src/renderer/src/assets/main.css
-@@ -797,7 +797,7 @@ svg.lucide {
+@@ -852,7 +852,7 @@ svg.lucide {
    justify-content: space-between;
    padding: 6px 8px 6px;
    gap: 4px;
 -  flex-shrink: 0;
 +  overflow: hidden;
- }
- 
- .vault-switcher-trigger {
-@@ -1070,8 +1070,6 @@ svg.lucide {
+   container-type: inline-size;
+   /* The line under the row shows only once the tree scrolls under it. */
+   border-bottom: 1px solid transparent;
+@@ -1158,8 +1158,6 @@ svg.lucide {
  }
  
  .tree-scroll {
