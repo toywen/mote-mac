@@ -51,6 +51,9 @@ export function setupCapture(host: CaptureHost): { toggle(): void; close(): void
   // The vault and day of the last target the panel asked for. A capture writes there, so the
   // day the panel names is the day it writes to.
   let target: { vault: Vault; day: Date } | null = null
+  // macOS shows a window of a hidden app only by unhiding the whole app, so the panel brings back
+  // the windows you hid with Cmd+H. Hiding the panel hides them again, unless you went to one.
+  let hideAppAfter = false
 
   const create = (): BrowserWindow => {
     const win = new BrowserWindow({
@@ -106,6 +109,7 @@ export function setupCapture(host: CaptureHost): { toggle(): void; close(): void
   // Asks the panel to load its target. It reports its height, and then it shows.
   const show = (): void => {
     panel ??= create()
+    hideAppAfter = process.platform === 'darwin' && app.isHidden()
     const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
     place = {
       ...place,
@@ -123,6 +127,12 @@ export function setupCapture(host: CaptureHost): { toggle(): void; close(): void
     showing = false
     clearTimeout(showTimer)
     if (panel?.isVisible()) panel.hide()
+    if (!hideAppAfter) return
+    hideAppAfter = false
+    // The window you clicked takes focus a moment after the panel loses it.
+    setTimeout(() => {
+      if (!BrowserWindow.getFocusedWindow() && !app.isHidden()) app.hide()
+    }, 100)
   }
 
   const toggle = (): void => {
@@ -157,6 +167,7 @@ export function setupCapture(host: CaptureHost): { toggle(): void; close(): void
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     }
     if (input.open === true) {
+      hideAppAfter = false
       hide()
       host.openToday(vault)
     }

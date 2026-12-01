@@ -61,6 +61,7 @@ export default function CapturePanel(): React.JSX.Element {
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, MAX_INPUT_PX)}px`
+    el.style.overflowY = el.scrollHeight > MAX_INPUT_PX ? 'auto' : 'hidden'
   }, [text])
 
   useEffect(() => {
