@@ -352,4 +352,50 @@ describe('live preview', () => {
       )
     )
   })
+
+  it('pressing Enter at the start of a task item keeps its checkbox instead of showing [ ] source', async () => {
+    const view = await editor()
+    const taskOnly = (depth = 1): fc.Arbitrary<ListItem[]> =>
+      fc.array(
+        fc.record({
+          ordered: fc.constant(false),
+          task: fc.constantFrom(' ' as const, 'x' as const),
+          text: word,
+          children: depth < 3 ? taskOnly(depth + 1) : fc.constant([])
+        }),
+        depth === 1 ? { minLength: 1, maxLength: 3 } : { maxLength: 2 }
+      )
+    fc.assert(
+      fc.property(taskOnly(), fc.nat(), fc.nat(), (items, item, at) => {
+        const lines = listLines(items)
+        const n = item % lines.length
+        const { source, text } = lines[n] as Required<Line>
+        const column = at % 2 === 0 ? 0 : at % (text.length + 1)
+        const doc = lines.map((line) => line.source).join('\n')
+        open(view, doc, 0)
+        const pos = view.state.doc.line(n + 1).to - text.length + column
+        view.dispatch({ selection: { anchor: pos } })
+        view.contentDOM.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            keyCode: 13,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+        forceParsing(view, view.state.doc.length, 5000)
+
+        const before = text.slice(0, column)
+        const after = text.slice(column)
+        const check = lines[n].shows!.includes('☑') ? '☑' : '☐'
+        const updated = [
+          ...lines.slice(0, n),
+          { source, shows: `•${check}${before}` },
+          { source, shows: `•☐${after}` },
+          ...lines.slice(n + 1)
+        ]
+        expect(drawn(view, updated)).toEqual(wanted(updated))
+      })
+    )
+  })
 })
