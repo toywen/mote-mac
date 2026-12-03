@@ -353,7 +353,7 @@ describe('live preview', () => {
     )
   })
 
-  it('pressing Enter at the start of a task item keeps its checkbox instead of showing [ ] source', async () => {
+  it('d00915b: pressing Enter at the start of a task item keeps its checkbox instead of showing [ ] source', async () => {
     const view = await editor()
     const taskOnly = (depth = 1): fc.Arbitrary<ListItem[]> =>
       fc.array(

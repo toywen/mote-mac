@@ -109,6 +109,12 @@
       "bug": "表格、图表或公式块后面的列表项和待办显示成源码"
     },
     {
+      "id": "d00915b",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/preview.test.ts",
+      "bug": "在待办事项文字开头按回车时，原行丢失复选框并显示 `[ ]` 源码"
+    },
+    {
       "id": "ef4ac34",
       "runner": "vitest",
       "test": "src/renderer/src/editor/embeds.test.ts",
