@@ -111,8 +111,8 @@ test('sign up, sign in, go offline and come back', async () => {
   await expect(panel.locator('.sync-error')).toHaveText('用户名或密码不对')
   await panel.getByLabel('密码').fill('correct horse')
   await panel.getByRole('button', { name: '登录' }).click()
-  await expect(panel.getByRole('status')).toContainText('已同步', { timeout: 30_000 })
-  await window.getByRole('button', { name: '关闭' }).click()
+  await expect(panel).toBeHidden({ timeout: 30_000 })
+  await expect(status).toContainText('已同步')
 
   await stopServer(server)
   await expect(status).toContainText('离线', { timeout: 30_000 })

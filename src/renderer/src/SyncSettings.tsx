@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import type { SyncAuthInput, SyncSettingsView, SyncStatusView } from '../../core/ipc'
 import { syncStatusDetail, syncStatusText } from './syncText'
@@ -25,6 +25,20 @@ export function SyncSettings({ dir, onClose }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<SyncStatusView>({ state: 'unset', pending: 0 })
+  const closeWhenSyncFinishes = useRef(false)
+
+  useEffect(() => {
+    if (
+      issued ||
+      !closeWhenSyncFinishes.current ||
+      status.state !== 'idle' ||
+      !status.lastSyncAt
+    ) {
+      return
+    }
+    closeWhenSyncFinishes.current = false
+    onClose()
+  }, [issued, onClose, status.lastSyncAt, status.state])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -42,10 +56,14 @@ export function SyncSettings({ dir, onClose }: Props): React.JSX.Element {
       setUsername(settings.account ?? '')
     })
     void window.mote?.getSyncStatus(dir).then((next) => {
-      if (live) setStatus(next)
+      if (!live) return
+      if (next.state === 'syncing') closeWhenSyncFinishes.current = true
+      setStatus(next)
     })
     const off = window.mote?.onSyncStatus((next) => {
-      if (next.dir === dir) setStatus(next)
+      if (next.dir !== dir) return
+      if (next.state === 'syncing') closeWhenSyncFinishes.current = true
+      setStatus(next)
     })
     return () => {
       live = false
@@ -76,6 +94,7 @@ export function SyncSettings({ dir, onClose }: Props): React.JSX.Element {
       setView(result.settings)
       setPassword('')
       setRecoveryCode('')
+      if (!result.recoveryCode) closeWhenSyncFinishes.current = true
       setStatus(await window.mote!.getSyncStatus(dir))
       if (result.recoveryCode) setIssued(result.recoveryCode)
     } finally {
