@@ -1,5 +1,8 @@
 appId: com.mote.app
 productName: mote
+electronLanguages:
+  - en-US
+  - zh-CN
 directories:
   buildResources: build
   output: dist
@@ -14,6 +17,9 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,README.md}'
   - '!{.env,.env.*,.npmrc}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!**/*.map'
+  - '!**/*.d.ts'
+  - '!**/demo/**'
 asarUnpack:
   - resources/**
 mac:

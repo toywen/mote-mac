@@ -26,24 +26,20 @@
     "test:bugs": "node tools/prove-bugs.mjs"
   },
   "dependencies": {
+    "@electron-toolkit/utils": "^4.0.0",
+    "@lezer/common": "^1.5.5",
+    "@lezer/markdown": "^1.8.1",
+    "mote-sync-protocol": "file:vendor/mote-sync-protocol-0.2.0.tgz",
+    "ws": "^8.23.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
-    "@electron-toolkit/utils": "^4.0.0",
-    "@lezer/common": "^1.5.5",
-    "@lezer/markdown": "^1.8.1",
-    "katex": "^0.19.1",
-    "lucide": "^1.77.0",
-    "lucide-react": "^1.76.0",
-    "mermaid": "^12.3.0",
-    "mote-sync-protocol": "file:vendor/mote-sync-protocol-0.2.0.tgz",
-    "ws": "^8.23.0",
-    "yaml": "^2.9.1"
-  },
-  "devDependencies": {
     "@electron-toolkit/eslint-config-prettier": "^3.0.1",
     "@electron-toolkit/eslint-config-ts": "^4.0.0",
     "@electron-toolkit/tsconfig": "^2.0.0",
@@ -53,6 +49,10 @@
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.1.2",
+    "katex": "^0.19.1",
+    "lucide": "^1.77.0",
+    "lucide-react": "^1.76.0",
+    "mermaid": "^12.3.0",
     "electron": "^44.7.2",
     "electron-builder": "^26.15.3",
     "electron-vite": "^6.0.0",
