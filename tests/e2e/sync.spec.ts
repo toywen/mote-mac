@@ -90,7 +90,7 @@ test('sign up, sign in, go offline and come back', async () => {
 
   await window.getByRole('button', { name: /打开同步设置/ }).click()
   const panel = window.getByRole('dialog', { name: '同步设置' })
-  await expect(panel.locator('.sync-server')).toHaveText(`服务器：${address}`)
+  await expect(panel).not.toContainText(address)
   await panel.getByLabel('用户名').fill('e2e-user')
   await panel.getByLabel('密码').fill('correct horse')
   await panel.getByRole('button', { name: '注册' }).click()
@@ -104,7 +104,9 @@ test('sign up, sign in, go offline and come back', async () => {
 
   // Signing out and back in has to work with the same credentials.
   await status.click()
+  await expect(panel).not.toContainText(address)
   await panel.getByRole('button', { name: '退出登录' }).click()
+  await expect(panel).not.toContainText(address)
   await panel.getByLabel('用户名').fill('e2e-user')
   await panel.getByLabel('密码').fill('wrong horse')
   await panel.getByRole('button', { name: '登录' }).click()

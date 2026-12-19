@@ -11,11 +11,11 @@ describe('checkServerUrl', () => {
   })
 
   it.each([
-    ['', '服务器地址要像 http://1.2.3.4:8443'],
-    ['1.2.3.4:8443', '服务器地址要像 http://1.2.3.4:8443'],
-    ['ftp://1.2.3.4', '服务器地址要以 http:// 或 https:// 开头'],
-    ['http://1.2.3.4:8443/v1', '服务器地址只写到主机和端口'],
-    ['http://1.2.3.4:8443/?a=1', '服务器地址只写到主机和端口']
+    ['', '同步服务配置无效'],
+    ['1.2.3.4:8443', '同步服务配置无效'],
+    ['ftp://1.2.3.4', '同步服务配置无效'],
+    ['http://1.2.3.4:8443/v1', '同步服务配置无效'],
+    ['http://1.2.3.4:8443/?a=1', '同步服务配置无效']
   ])('rejects %j', (text, error) => {
     expect(checkServerUrl(text)).toEqual({ ok: false, error })
   })
@@ -33,10 +33,10 @@ describe('syncServerOf', () => {
     })
   })
 
-  it('says which setting is wrong', () => {
+  it('reports invalid settings without exposing an address', () => {
     expect(syncServerOf('nope')).toEqual({
       ok: false,
-      error: 'settings.json 里的 syncServerUrl 不对：服务器地址要像 http://1.2.3.4:8443'
+      error: '同步服务配置无效，请检查应用设置'
     })
     expect(syncServerOf(42).ok).toBe(false)
   })

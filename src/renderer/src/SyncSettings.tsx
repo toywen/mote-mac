@@ -119,12 +119,6 @@ export function SyncSettings({ dir, onClose }: Props): React.JSX.Element {
   const detail = syncStatusDetail(status)
   const signedIn = view?.hasToken === true
 
-  const server = (
-    <p className="sync-server" title="在 settings.json 的 syncServerUrl 里改">
-      {view?.serverUrl ? `服务器：${view.serverUrl}` : 'settings.json 里的 syncServerUrl 不对'}
-    </p>
-  )
-
   return (
     <div
       className="sync-backdrop"
@@ -152,7 +146,6 @@ export function SyncSettings({ dir, onClose }: Props): React.JSX.Element {
             <p className="sync-account">
               已登录：<strong>{view?.account ?? '本账户'}</strong>
             </p>
-            {server}
             <p className="sync-state" role="status">
               {syncStatusText(status)}
               {detail ? `，${detail}` : ''}
@@ -195,7 +188,6 @@ export function SyncSettings({ dir, onClose }: Props): React.JSX.Element {
                 }}
               />
             </label>
-            {server}
             {error && (
               <p className="sync-error" role="alert">
                 {error}

@@ -48,3 +48,4 @@ ADR（Architecture Decision Record）是架构决策记录。每个文件记一�
 | [0035](0035-quick-capture-into-daily-note.md)                             | 随手记是主进程加进今天日记的一个段落                      | 已实现                       |
 | [0036](0036-sort-by-file-times.md)                                        | 文件树按文件系统的创建时间和修改时间排序                  | 已实现                       |
 | [0037](0037-sync-file-times.md)                                           | 同步带上创建时间和修改时间，服务端缺时设备补交            | 已实现，同步服务待部署       |
+| [0038](0038-hide-sync-service-address.md)                                 | 同步设置不显示服务地址                                    | 已实现                       |

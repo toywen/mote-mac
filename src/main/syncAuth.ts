@@ -104,11 +104,11 @@ function post(
         res.on('end', () =>
           resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') })
         )
-        res.on('error', (error) => reject(new Error(`连不上同步服务：${error.message}`)))
+        res.on('error', () => reject(new Error('连不上同步服务')))
       }
     )
     req.setTimeout(TIMEOUT_MS, () => req.destroy(new Error('同步服务没有回应')))
-    req.on('error', (error) => reject(new Error(`连不上同步服务：${error.message}`)))
+    req.on('error', () => reject(new Error('连不上同步服务')))
     req.end(body)
   })
 }

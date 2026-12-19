@@ -114,8 +114,6 @@ export function nextFont(font: FontMode): FontMode {
 
 // Sync settings as the window sees them. The device token stays in main, encrypted at rest.
 export type SyncSettingsView = {
-  /** From settings.json or the built-in default. Empty when the configured one is not valid. */
-  serverUrl: string
   /** The signed-in account's username. Absent before the first sign-in. */
   account?: string
   vaultId?: string

@@ -102,11 +102,11 @@ export function createRemote(config: RemoteConfig, heartbeatMs = HEARTBEAT_MS): 
           const chunks: Buffer[] = []
           res.on('data', (chunk: Buffer) => chunks.push(chunk))
           res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }))
-          res.on('error', (error) => reject(new RemoteError(null, error.message)))
+          res.on('error', () => reject(new RemoteError(null, '连不上同步服务')))
         }
       )
       req.setTimeout(IDLE_TIMEOUT_MS, () => req.destroy(new Error('同步服务没有回应')))
-      req.on('error', (error) => reject(new RemoteError(null, error.message)))
+      req.on('error', () => reject(new RemoteError(null, '连不上同步服务')))
       req.end(body)
     })
   }
@@ -155,8 +155,8 @@ export function createRemote(config: RemoteConfig, heartbeatMs = HEARTBEAT_MS): 
           reject(new RemoteError(res.statusCode ?? null, `WebSocket 被拒绝：${res.statusCode}`))
           ws.terminate()
         })
-        ws.on('error', (error) => {
-          if (!open) reject(new RemoteError(null, error.message))
+        ws.on('error', () => {
+          if (!open) reject(new RemoteError(null, '连不上同步服务'))
         })
         ws.on('open', () => {
           open = true

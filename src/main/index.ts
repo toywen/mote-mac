@@ -252,16 +252,15 @@ async function applySyncSettings(dir: string): Promise<SyncStatusView> {
   return controller.status()
 }
 
-function syncView(serverUrl: string, sync?: SyncSettings): SyncSettingsView {
-  if (!sync) return { serverUrl, hasToken: false }
-  return { serverUrl, account: sync.account, vaultId: sync.vaultId, hasToken: true }
+function syncView(sync?: SyncSettings): SyncSettingsView {
+  if (!sync) return { hasToken: false }
+  return { account: sync.account, vaultId: sync.vaultId, hasToken: true }
 }
 
-/** What the panel shows: the address in use, and who is signed in. */
+/** What the panel shows: who is signed in. */
 async function currentSyncView(): Promise<SyncSettingsView> {
   const settings = await readSettings()
-  const server = syncServerOf(settings.syncServerUrl)
-  return syncView(server.ok ? server.url : '', settings.sync)
+  return syncView(settings.sync)
 }
 
 function releaseVaultIfUnused(dir: string): void {
@@ -443,7 +442,7 @@ async function signIn(
   if (status.state === 'error') {
     return { ok: false, error: status.lastError ?? '连不上同步服务' }
   }
-  return { ok: true, settings: syncView(serverUrl, next), recoveryCode: session.recoveryCode }
+  return { ok: true, settings: syncView(next), recoveryCode: session.recoveryCode }
 }
 
 /** The part every sign-in shares: find the service, call it, then connect. */
