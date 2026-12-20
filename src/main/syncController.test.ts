@@ -47,6 +47,7 @@ function build(options: { vaults?: { id: string; name: string; seq: number }[] }
     {} as never,
     '/tmp/mote-sync-test',
     'macbook',
+    'life-os',
     async () => {},
     parts
   )
@@ -129,7 +130,7 @@ describe('SyncController', () => {
         }
       } as unknown as SyncParts)
     }
-    const other = new SyncController({} as never, '/tmp', 'mac', async () => {}, failing)
+    const other = new SyncController({} as never, '/tmp', 'mac', 'life-os', async () => {}, failing)
     await other.apply(config)
     expect(other.status()).toEqual({ state: 'error', pending: 0, lastError: 'boom' })
     expect(controller.status().state).toBe('unset')

@@ -49,3 +49,4 @@ ADR（Architecture Decision Record）是架构决策记录。每个文件记一�
 | [0036](0036-sort-by-file-times.md)                                        | 文件树按文件系统的创建时间和修改时间排序                  | 已实现                       |
 | [0037](0037-sync-file-times.md)                                           | 同步带上创建时间和修改时间，服务端缺时设备补交            | 已实现，同步服务待部署       |
 | [0038](0038-hide-sync-service-address.md)                                 | 同步设置不显示服务地址                                    | 已实现                       |
+| [0039](0039-initial-sync-vault-name.md)                                   | 首次同步时用本地文件夹名设置服务端笔记库名称              | 已实现                       |

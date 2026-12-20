@@ -6,6 +6,7 @@ import {
   isErrorCode,
   parseChangesPage,
   parseCommitResult,
+  parseRenameVaultResult,
   parseServerMessage,
   parseVaultList,
   type ChangesPage,
@@ -15,6 +16,7 @@ import {
   type ErrorCode,
   type Seq,
   type ServerMessage,
+  type VaultInfo,
   type VaultList
 } from 'mote-sync-protocol'
 import WebSocket from 'ws'
@@ -22,6 +24,8 @@ import WebSocket from 'ws'
 /** What the sync module needs from the sync service, one method per request of the protocol. */
 export interface Remote {
   listVaults(): Promise<VaultList>
+  /** Names a newly-created server vault once; an established name is left unchanged. */
+  renameVaultIfDefault?(name: string): Promise<VaultInfo>
   changes(since: Seq): Promise<ChangesPage>
   /** A 409 resolves to `{ ok: false, conflict }`, like the protocol's body. */
   commit(item: CommitItem): Promise<CommitResult>
@@ -121,6 +125,9 @@ export function createRemote(config: RemoteConfig, heartbeatMs = HEARTBEAT_MS): 
   return {
     async listVaults() {
       return parseVaultList(await json('GET', '/v1/vaults'))
+    },
+    async renameVaultIfDefault(name) {
+      return parseRenameVaultResult(await json('PATCH', `${vault}/name`, { name }))
     },
     async changes(since) {
       return parseChangesPage(await json('GET', `${vault}/changes?since=${since}`))

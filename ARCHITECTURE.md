@@ -51,7 +51,7 @@
 | `src/main/appData.ts`        | mote 自己的文件：机器级设置和改名 journal，都在 `~/Library/Application Support/mote`                                                                                              |
 | `src/main/fileProtocol.ts`   | `mote-file://` 的处理函数。只返回当前笔记库里的图片文件                                                                                                                           |
 | `src/main/notes.ts`          | 扫描文件和读取笔记。扫描时 lstat 每个文件，读出创建时间和修改时间。不引用 Electron，`tools/` 里的脚本也直接用它                                                                   |
-| `src/main/sync.ts`           | 同步模块：上传、下载、合并、冲突文件、删除保护、断线重连、补交。上传和下载都带创建时间和修改时间。只经 `Vault` 读写笔记库。不引用 Electron，`tools/sync-sim.mjs` 直接跑它         |
+| `src/main/sync.ts`           | 同步模块：上传、下载、合并、冲突文件、删除保护、断线重连、补交。上传和下载都带创建时间和修改时间。首次连接时给服务端默认名 `vault` 的笔记库命名。只经 `Vault` 读写笔记库。不引用 Electron，`tools/sync-sim.mjs` 直接跑它         |
 | `src/main/syncRemote.ts`     | 同步服务的客户端：HTTP 或 HTTPS 请求和 WebSocket。给了证书时两处都做证书固定，现阶段应用不给（ADR 0030）。`Remote` 接口让测试换成假的同步服务                                     |
 | `src/main/syncState.ts`      | 同步状态表的读写。先写临时文件再改名，读不出或属于别的服务器时当作空表，没有时间的旧表从头再拉一次                                                                                |
 | `src/main/syncController.ts` | 管一个笔记库的 `Sync`：读设置启动、设置变了先停再起、把状态推给显示这个笔记库的窗口。写不进去时把问题写进状态行                                                                   |

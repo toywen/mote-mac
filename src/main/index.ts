@@ -206,6 +206,7 @@ function syncControllerFor(dir: string): SyncController | null {
       vault,
       join(app.getPath('userData'), 'sync'),
       hostname(),
+      basename(dir) || dir,
       (full) => shell.trashItem(full)
     )
     controller.onStatus((status) => {

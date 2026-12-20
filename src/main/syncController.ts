@@ -15,7 +15,12 @@ export type RuntimeSync = {
 export type SyncLike = Pick<Sync, 'start' | 'stop' | 'status' | 'onStatus' | 'confirmDeletions'>
 export type SyncParts = {
   createSync: (options: SyncOptions) => SyncLike
-  createRemote: (config: { serverUrl: string; certPem?: string; token: string; vaultId: string }) => Remote
+  createRemote: (config: {
+    serverUrl: string
+    certPem?: string
+    token: string
+    vaultId: string
+  }) => Remote
 }
 
 const parts: SyncParts = {
@@ -45,6 +50,7 @@ export class SyncController {
     private readonly vault: SyncVault,
     private readonly stateDir: string,
     private readonly deviceName: string,
+    private readonly vaultName: string,
     private readonly trash: (full: InVault) => Promise<void>,
     private readonly injected: SyncParts = parts
   ) {}
@@ -64,7 +70,8 @@ export class SyncController {
   }
 
   /** Finds the vault to sync when the settings do not name one. */
-  async resolveVault(config: Omit<RuntimeSync, 'vaultId'>): Promise<ResolveResult> {    try {
+  async resolveVault(config: Omit<RuntimeSync, 'vaultId'>): Promise<ResolveResult> {
+    try {
       const remote = this.injected.createRemote({ ...config, vaultId: '' })
       const list = await remote.listVaults()
       if (list.vaults.length === 1) return { ok: true, vaultId: list.vaults[0].id }
@@ -97,7 +104,7 @@ export class SyncController {
     try {
       const sync = this.injected.createSync({
         vault: this.vault,
-        config: { ...config, vaultId, deviceName: this.deviceName },
+        config: { ...config, vaultId, deviceName: this.deviceName, vaultName: this.vaultName },
         stateDir: this.stateDir,
         trash: this.trash
       })

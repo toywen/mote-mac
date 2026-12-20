@@ -27,6 +27,8 @@ export type SyncConfig = {
   token: string
   vaultId: string
   deviceName: string
+  /** The local folder name used only to give a newly-created server vault its first name. */
+  vaultName?: string
 }
 
 export type SyncStatus = {
@@ -351,8 +353,17 @@ export class Sync {
     try {
       const { vaults, fileTimes } = await this.remote.listVaults()
       this.keepsTimes = fileTimes
-      if (!vaults.some((vault) => vault.id === this.config.vaultId)) {
+      const selected = vaults.find((vault) => vault.id === this.config.vaultId)
+      if (!selected) {
         throw new RemoteError(403, `同步服务上没有笔记库 ${this.config.vaultId}`, 'forbidden')
+      }
+      if (selected.name === 'vault' && this.config.vaultName && this.remote.renameVaultIfDefault) {
+        try {
+          await this.remote.renameVaultIfDefault(this.config.vaultName)
+        } catch (error) {
+          // Older sync services have no name endpoint yet; keep file sync working with them.
+          if (!(error instanceof RemoteError) || error.status !== 404) throw error
+        }
       }
       const socket = await this.remote.openSocket({
         onMessage: (message) => {

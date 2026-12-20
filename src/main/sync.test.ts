@@ -43,6 +43,8 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
 /** The sync service's commit, change and blob rules in memory, for any number of devices. */
 class FakeServer {
   online = true
+  vaultName = 'v'
+  readonly renameCalls: string[] = []
   /** False stands in for a service from before times: it takes them in commits and keeps none. */
   keepsTimes = true
   private seq = 0
@@ -71,9 +73,15 @@ class FakeServer {
       listVaults: async () => {
         up()
         return {
-          vaults: [{ id: 'v', name: 'v', seq: this.seq }],
+          vaults: [{ id: 'v', name: this.vaultName, seq: this.seq }],
           fileTimes: this.keepsTimes
         } as never
+      },
+      renameVaultIfDefault: async (name) => {
+        up()
+        this.renameCalls.push(name)
+        if (this.vaultName === 'vault') this.vaultName = name
+        return { id: 'v', name: this.vaultName, seq: this.seq } as never
       },
       changes: async (since) => {
         up()
@@ -159,7 +167,13 @@ async function device(
   const vault = await Vault.open(dir, () => {})
   const sync = new Sync({
     vault,
-    config: { serverUrl: 'http://fake', token: name, vaultId: 'v', deviceName: name },
+    config: {
+      serverUrl: 'http://fake',
+      token: name,
+      vaultId: 'v',
+      deviceName: name,
+      vaultName: name
+    },
     stateDir: join(base, `${name}-state`),
     trash: (full) => rm(full),
     remote: server.remote(name),
@@ -270,6 +284,21 @@ describe('the state table', () => {
     await a.sync.start()
     await settled(a.sync)
     expect(server.commits.length).toBe(commits)
+  })
+})
+
+describe('vault name reconciliation', () => {
+  it('names the default server vault once and keeps an established name', async () => {
+    server.vaultName = 'vault'
+    const first = await device('life-os')
+    await settled(first.sync)
+    expect(server.vaultName).toBe('life-os')
+    expect(server.renameCalls).toEqual(['life-os'])
+
+    const second = await device('notes')
+    await settled(second.sync)
+    expect(server.vaultName).toBe('life-os')
+    expect(server.renameCalls).toEqual(['life-os'])
   })
 })
 
