@@ -1,266 +1,325 @@
-import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  Check,
+  CircleAlert,
+  Cloud,
+  Folder,
+  Laptop,
+  RefreshCw,
+  UserRound,
+  WifiOff
+} from 'lucide-react'
 import type { SyncAuthInput, SyncSettingsView, SyncStatusView } from '../../core/ipc'
-import { syncStatusDetail, syncStatusText } from './syncText'
+import { syncStatusDetail, clock } from './syncText'
 
 type Props = {
-  dir: string
+  vaultName: string
+  status: SyncStatusView | null
   onClose: () => void
+  setLocked: (locked: boolean) => void
 }
-
 type Mode = 'login' | 'register' | 'recover'
 
-/**
- * The sync panel. A user types a username and a password, and that is the whole job: the device
- * token and the vault id never come back to the window. The server address is not typed here:
- * main reads it from settings.json, or uses the deployed service.
- */
-export function SyncSettings({ dir, onClose }: Props): React.JSX.Element {
+const states = {
+  idle: ['已同步', Check],
+  syncing: ['正在同步', RefreshCw],
+  offline: ['离线', WifiOff],
+  error: ['同步出错', CircleAlert],
+  blocked: ['待确认删除', CircleAlert],
+  unset: ['未配置', Cloud]
+} as const
+
+function Connection({ state }: { state: SyncStatusView['state'] }): React.JSX.Element {
+  const Icon = states[state][1]
+  return (
+    <svg
+      className={'connection ' + state}
+      viewBox="0 0 162 72"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      strokeWidth="1.6"
+    >
+      <g opacity=".8">
+        <rect x="7" y="21" width="41" height="28" rx="3" />
+        <path d="M2 50h51l-2 3a4 4 0 0 1-3 1H7a4 4 0 0 1-3-1Z" />
+        <path d="M119 48h31a10 10 0 0 0 0-20h-1a16 16 0 0 0-30 0 10 10 0 0 0 0 20Z" />
+      </g>
+      <path strokeDasharray="1 4" d="M54 36H107" strokeWidth="2" />
+      <circle cx="80.5" cy="36" r="10" fill="var(--panel)" />
+      <Icon x="74" y="29.5" size={13} />
+      <path
+        d="M23 41V29m0 5a4 4 0 0 1 8 0v7m0-7a4 4 0 0 1 8 0v3"
+        transform="translate(3.5 7) scale(.76)"
+        strokeWidth="3"
+      />
+      <circle cx="33.1" cy="38" r="1.25" fill="currentColor" stroke="none" />
+      <path opacity=".68" d="M52 10v6m-3-3h6m45 39v6m-3-3h6" />
+    </svg>
+  )
+}
+
+function detail(status: SyncStatusView | null): string {
+  if (!status) return ''
+  if (status.state === 'idle' && status.lastSyncAt) return '上次同步 ' + clock(status.lastSyncAt)
+  if (status.state === 'syncing' && status.pending)
+    return '还有 ' + status.pending + ' 个文件待同步'
+  if (status.state === 'offline') return '网络恢复后会自动同步。'
+  return syncStatusDetail(status)
+}
+
+export function SyncSettings({ vaultName, status, onClose, setLocked }: Props): React.JSX.Element {
   const [view, setView] = useState<SyncSettingsView | null>(null)
+  const [mode, setMode] = useState<Mode>('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [recoveryCode, setRecoveryCode] = useState('')
-  const [mode, setMode] = useState<Mode>('login')
-  const [issued, setIssued] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [issued, setIssued] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<SyncStatusView>({ state: 'unset', pending: 0 })
-  const closeWhenSyncFinishes = useRef(false)
-
-  useEffect(() => {
-    if (
-      issued ||
-      !closeWhenSyncFinishes.current ||
-      status.state !== 'idle' ||
-      !status.lastSyncAt
-    ) {
-      return
-    }
-    closeWhenSyncFinishes.current = false
-    onClose()
-  }, [issued, onClose, status.lastSyncAt, status.state])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
+  const [error, setError] = useState('')
+  const [confirm, setConfirm] = useState(false)
+  const [justSignedIn, setJustSignedIn] = useState(false)
+  const recover = mode === 'recover'
+  const register = mode === 'register'
   useEffect(() => {
     let live = true
-    void window.mote?.getSyncSettings().then((settings) => {
-      if (!live) return
-      setView(settings)
-      setUsername(settings.account ?? '')
-    })
-    void window.mote?.getSyncStatus(dir).then((next) => {
-      if (!live) return
-      if (next.state === 'syncing') closeWhenSyncFinishes.current = true
-      setStatus(next)
-    })
-    const off = window.mote?.onSyncStatus((next) => {
-      if (next.dir !== dir) return
-      if (next.state === 'syncing') closeWhenSyncFinishes.current = true
-      setStatus(next)
-    })
+    void window.mote
+      .getSyncSettings()
+      .then((settings) => {
+        if (live) {
+          setView(settings)
+          setUsername(settings.account ?? '')
+        }
+      })
+      .catch(() => {
+        if (live) setError('无法读取同步设置。')
+      })
     return () => {
       live = false
-      off?.()
     }
-  }, [dir])
+  }, [])
+  useEffect(() => {
+    if (justSignedIn && !confirm && status?.state === 'idle' && status.lastSyncAt) onClose()
+  }, [justSignedIn, confirm, status, onClose])
+
+  function back(): void {
+    setError('')
+    setConfirm(false)
+    setRecoveryCode('')
+    setMode('login')
+  }
 
   async function submit(): Promise<void> {
+    if (busy) return
     setBusy(true)
-    setError(null)
+    setLocked(true)
+    setError('')
+    let keepCode = false
     try {
+      if (confirm) {
+        setView(await window.mote.clearSyncSettings())
+        setJustSignedIn(false)
+        back()
+        return
+      }
       const input: SyncAuthInput = {
         username,
         password,
-        recoveryCode: mode === 'recover' ? recoveryCode : undefined
+        recoveryCode: recover ? recoveryCode : undefined
       }
-      const call =
-        mode === 'register'
-          ? window.mote!.syncRegister(input)
-          : mode === 'recover'
-            ? window.mote!.syncRecover(input)
-            : window.mote!.syncLogin(input)
-      const result = await call
+      const result = await (register
+        ? window.mote.syncRegister(input)
+        : recover
+          ? window.mote.syncRecover(input)
+          : window.mote.syncLogin(input))
       if (!result.ok) {
         setError(result.error)
         return
       }
       setView(result.settings)
       setPassword('')
-      setRecoveryCode('')
-      if (!result.recoveryCode) closeWhenSyncFinishes.current = true
-      setStatus(await window.mote!.getSyncStatus(dir))
-      if (result.recoveryCode) setIssued(result.recoveryCode)
+      back()
+      if (result.recoveryCode) {
+        keepCode = true
+        setIssued(result.recoveryCode)
+      } else setJustSignedIn(true)
+    } catch {
+      setError('无法更新同步设置，请重试。')
     } finally {
       setBusy(false)
+      setLocked(keepCode)
     }
   }
 
-  async function signOut(): Promise<void> {
-    setBusy(true)
-    setError(null)
-    try {
-      const next = await window.mote!.clearSyncSettings()
-      setView(next)
-      setPassword('')
-      setMode('login')
-      setStatus(await window.mote!.getSyncStatus(dir))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const detail = syncStatusDetail(status)
-  const signedIn = view?.hasToken === true
-
+  if (!view) return error ? <p role="alert">{error}</p> : <p role="status">正在读取同步设置…</p>
+  if (issued)
+    return (
+      <section className="pref-body">
+        <h3>保存找回码</h3>
+        <p className="explain">找回码只显示一次。忘记密码时，你需要它来找回账户。</p>
+        <code className="sync-code">{issued}</code>
+        <div className="actions">
+          <button type="button" className="btn primary" autoFocus onClick={onClose}>
+            我记下了
+          </button>
+        </div>
+      </section>
+    )
+  const state = status?.state ?? 'unset'
   return (
-    <div
-      className="sync-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
+    <form
+      className="pref-body"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void submit()
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && (confirm || mode !== 'login')) {
+          event.preventDefault()
+          if (!busy) back()
+        }
       }}
     >
-      <div className="sync-panel" role="dialog" aria-modal="true" aria-label="同步设置">
-        <header className="sync-panel-header">
-          <h2>同步</h2>
-          <button type="button" className="icon-button" aria-label="关闭" onClick={onClose}>
-            <X size={14} strokeWidth={1.5} />
-          </button>
-        </header>
-
-        {issued ? (
-          <div className="sync-body">
-            <p className="sync-note">把找回码抄下来。它只显示这一次，忘了密码时靠它找回账户。</p>
-            <code className="sync-code">{issued}</code>
-            <p className="sync-note">已经登录，笔记开始同步。找回码丢了就再也找不回来。</p>
+      {confirm ? (
+        <section className="pref-confirm">
+          <h3>在这台 Mac 上退出登录？</h3>
+          <p className="explain">退出后，{vaultName} 会停止同步。本机笔记会保留。</p>
+          {state !== 'idle' && <p className="explain">尚未同步的改动会留在这台 Mac 上。</p>}
+          <div className="actions">
+            <button type="button" className="btn" autoFocus disabled={busy} onClick={back}>
+              取消
+            </button>
+            <button type="submit" className="btn destructive" disabled={busy}>
+              退出登录
+            </button>
           </div>
-        ) : signedIn ? (
-          <div className="sync-body">
-            <p className="sync-account">
-              已登录：<strong>{view?.account ?? '本账户'}</strong>
-            </p>
-            <p className="sync-state" role="status">
-              {syncStatusText(status)}
-              {detail ? `，${detail}` : ''}
-            </p>
+        </section>
+      ) : view.hasToken ? (
+        <>
+          <div className="sync-heading" role="status">
+            <div>
+              <h3>{states[state][0]}</h3>
+              <p className="explain">{detail(status)}</p>
+            </div>
+            <Connection state={state} />
           </div>
-        ) : (
-          <div className="sync-body">
-            <label className="sync-field">
-              <span>用户名</span>
+          <div className="box sync-rows">
+            <div className="source">
+              <Folder size={16} />
+              笔记库<span>{vaultName}</span>
+            </div>
+            <div className="source">
+              <UserRound size={16} />
+              账户<span>{view.account ?? '本账户'}</span>
+            </div>
+          </div>
+          <footer>
+            <Laptop size={16} />
+            退出登录后，本机笔记会保留。
+            <button type="button" className="btn" onClick={() => setConfirm(true)}>
+              退出登录
+            </button>
+          </footer>
+        </>
+      ) : (
+        <>
+          <div className="sync-heading">
+            <div>
+              <h3>{register ? '创建账户' : recover ? '重置密码' : '登录以同步笔记'}</h3>
+              {!recover && <p className="explain">在多台 Mac 上同步 {vaultName}。</p>}
+            </div>
+            {mode === 'login' ? (
+              <Connection state="unset" />
+            ) : (
+              <button type="button" className="link" disabled={busy} onClick={back}>
+                返回登录
+              </button>
+            )}
+          </div>
+          <div className="box credentials">
+            <label>
+              用户名
               <input
-                value={username}
                 autoFocus
+                autoComplete="username"
                 autoCapitalize="off"
                 autoCorrect="off"
                 spellCheck={false}
-                placeholder="3 到 32 个字母、数字、下划线或短横线"
+                required
+                value={username}
                 onChange={(event) => setUsername(event.target.value)}
+                disabled={busy}
+                placeholder={register ? '3 到 32 个字母、数字、下划线或短横线' : '输入用户名'}
               />
             </label>
-            {mode === 'recover' && (
-              <label className="sync-field">
-                <span>找回码</span>
+            {recover && (
+              <label>
+                找回码
                 <input
-                  value={recoveryCode}
+                  autoComplete="off"
+                  required
                   spellCheck={false}
-                  placeholder="注册时抄下的那一串"
+                  value={recoveryCode}
                   onChange={(event) => setRecoveryCode(event.target.value)}
+                  disabled={busy}
+                  placeholder="注册时保存的找回码"
                 />
               </label>
             )}
-            <label className="sync-field">
-              <span>{mode === 'recover' ? '新密码' : '密码'}</span>
+            <label>
+              {recover ? '新密码' : '密码'}
               <input
                 type="password"
+                required
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
-                placeholder="至少 8 位"
                 onChange={(event) => setPassword(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') void submit()
-                }}
+                disabled={busy}
+                placeholder={mode === 'login' ? '输入密码' : '至少 8 位'}
               />
             </label>
-            {error && (
-              <p className="sync-error" role="alert">
-                {error}
-              </p>
-            )}
-            <p className="sync-state" role="status">
-              {syncStatusText(status)}
-              {detail ? `，${detail}` : ''}
-            </p>
-            <p className="sync-links">
-              {mode === 'login' ? (
-                <>
-                  <button type="button" className="sync-link" onClick={() => setMode('recover')}>
-                    忘记密码
-                  </button>
-                </>
-              ) : (
-                <button type="button" className="sync-link" onClick={() => setMode('login')}>
-                  返回登录
-                </button>
-              )}
-            </p>
           </div>
-        )}
-
-        <footer className="sync-actions">
-          {issued ? (
-            <button
-              type="button"
-              className="sync-button is-primary"
-              onClick={() => {
-                setIssued(null)
-                onClose()
-              }}
-            >
-              我记下了
-            </button>
-          ) : signedIn ? (
-            <button
-              type="button"
-              className="sync-button is-danger"
-              onClick={() => void signOut()}
-              disabled={busy}
-            >
-              退出登录
-            </button>
-          ) : (
-            <>
-              {mode === 'login' && (
+          <div className="actions">
+            {mode === 'login' && (
+              <>
                 <button
                   type="button"
-                  className="sync-button"
-                  onClick={() => {
-                    setMode('register')
-                    setError(null)
-                  }}
                   disabled={busy}
+                  className="link"
+                  onClick={() => {
+                    setPassword('')
+                    setError('')
+                    setMode('recover')
+                  }}
+                >
+                  忘记密码
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="btn"
+                  onClick={() => {
+                    setError('')
+                    setMode('register')
+                  }}
                 >
                   注册
                 </button>
-              )}
-              <button
-                type="button"
-                className="sync-button is-primary"
-                onClick={() => void submit()}
-                disabled={busy}
-              >
-                {mode === 'register' ? '创建账户' : mode === 'recover' ? '重置密码' : '登录'}
-              </button>
-            </>
-          )}
-        </footer>
-      </div>
-    </div>
+              </>
+            )}
+            <button type="submit" className="btn primary" disabled={busy}>
+              {busy ? '请稍候…' : register ? '创建账户' : recover ? '重置并登录' : '登录'}
+            </button>
+          </div>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="sync-error">
+          {error}
+        </p>
+      )}
+    </form>
   )
 }

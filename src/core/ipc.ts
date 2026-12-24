@@ -183,9 +183,13 @@ export type AiEvent =
   | { id: string; kind: 'done' }
   | { id: string; kind: 'error'; message: string }
 
-// The API key stays in main. The window only learns where it comes from: the DEEPSEEK_API_KEY
-// environment variable, a key saved in the pane and encrypted at rest, or nowhere yet.
-export type AiSettingsView = { keySource: 'env' | 'saved' | null }
+// Only key availability and the selected source cross back into the window.
+export type AiKeySource = 'env' | 'saved'
+export type AiSettingsView = {
+  keySource: AiKeySource | null
+  hasEnv: boolean
+  hasSaved: boolean
+}
 
 export type SavedAttachment = {
   path: VaultPath
@@ -305,6 +309,8 @@ export interface MoteApi {
   confirmSyncDeletions(dir: string): Promise<void>
   onSyncStatus(callback: (status: SyncStatusEvent) => void): () => void
   getAiSettings(): Promise<AiSettingsView>
+  onAiSettingsChanged(callback: (view: AiSettingsView) => void): () => void
+  selectAiKey(source: AiKeySource): Promise<AiSettingsView>
   setAiKey(key: string): Promise<AiSettingsView>
   clearAiKey(): Promise<AiSettingsView>
   listTags(dir: string): Promise<AiTagSummary[]>
@@ -374,6 +380,8 @@ export const channels = {
   confirmSyncDeletions: 'mote:confirm-sync-deletions',
   syncStatus: 'mote:sync-status',
   getAiSettings: 'mote:get-ai-settings',
+  aiSettingsChanged: 'mote:ai-settings-changed',
+  selectAiKey: 'mote:select-ai-key',
   setAiKey: 'mote:set-ai-key',
   clearAiKey: 'mote:clear-ai-key',
   listTags: 'mote:list-tags',

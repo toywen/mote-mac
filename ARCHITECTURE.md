@@ -83,7 +83,10 @@
 | `src/renderer/src/QuickOpen.tsx`、`quickOpenMatch.ts` | 快速打开窗口和照搬 Obsidian 的匹配打分 |
 | `src/renderer/src/HitList.tsx` | 按笔记分组列出命中位置，点一处打开笔记并选中。反向链接面板和搜索共用 |
 | `src/renderer/src/SearchPanel.tsx` | 左侧栏的搜索视图 |
-| `src/renderer/src/AssistantPane.tsx`、`assistant.css` | 右侧助手栏：填 API key、选范围、提问、显示回答和来源、把回答插入笔记。回答用 `noteView()` 的只读视图画 |
+| `src/renderer/src/Preferences.tsx`、`preferences.css` | 偏好设置的导航、外观和笔记预览。主进程保存主题和正文字体，并通知所有窗口 |
+| `src/renderer/src/SyncSettings.tsx` | 同步页。登录、注册、重置密码和退出登录。同步状态与侧栏共用 |
+| `src/renderer/src/AssistantSettings.tsx` | 助手页。保存、更换或移除个人 API key，切换来源 |
+| `src/renderer/src/AssistantPane.tsx`、`assistant.css` | 右侧助手栏：打开助手设置、选范围、提问、显示回答和来源、把回答插入笔记。回答用 `noteView()` 的只读视图画 |
 | `src/renderer/src/UpdateNotification.tsx` | 应用更新提示横幅与下载/重启更新交互组件 |
 | `src/renderer/capture.html`、`src/renderer/src/capture.tsx`、`CapturePanel.tsx`、`capture.css` | 随手记面板的页面：输入框、标题按钮和按键。只经 `window.mote` 的随手记接口和主进程说话 |
 | `src/renderer/src/WelcomeView.tsx` | 无笔记库时的启动引导页：新建、打开、同步恢复与最近笔记库列表 |
@@ -116,7 +119,7 @@
 - 助手的对话归渲染进程的 `AssistantPane`，只在内存里，关窗口就没了。不写笔记库，也不写 mote 目录。
 - 随手记写到哪个笔记库、哪一天，归主进程。面板每次显示时它重新选：最近用过的、有笔记库的窗口，没有时用上次打开的笔记库。
 - 随手记面板里没存的文字归面板的渲染进程，只在内存里。隐藏面板不清空，存进日记后清空。
-- 助手的 API key 归主进程：先读环境变量 `DEEPSEEK_API_KEY`，没有时用加密存在 `settings.json` 的。窗口只拿到 key 从哪来。
+- 助手的 API key 归主进程：按用户选择使用环境变量或加密存在 `settings.json` 的个人 API key。没有选择时优先用环境变量。主进程只向窗口返回可用来源和当前来源。见 ADR 0041。
 
 ## 一篇打开的笔记的状态
 

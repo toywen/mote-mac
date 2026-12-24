@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rmdir, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -65,8 +65,12 @@ test('the assistant reads this week, streams an answer and inserts it into the n
     const pane = window.getByRole('complementary', { name: '助手' })
 
     // No key yet: the pane asks for one, and it goes to the keychain, not settings.json in clear.
-    await pane.getByLabel('DeepSeek API key').fill('sk-test-123')
-    await pane.getByRole('button', { name: '保存' }).click()
+    await pane.getByRole('button', { name: '设置 API key' }).click()
+    const dialog = window.getByRole('dialog', { name: '助手设置' })
+    await dialog.getByLabel('我的 API key').fill('sk-test-123')
+    await dialog.getByRole('button', { name: '保存并使用' }).click()
+    await expect(dialog.getByRole('status')).toContainText('已保存')
+    await window.keyboard.press('Escape')
     const saved = await readFile(join(settings, 'settings.json'), 'utf8')
     expect(saved).not.toContain('sk-test-123')
 
@@ -195,6 +199,88 @@ test('the assistant defaults to the whole vault with no note open and supports @
     expect(system).toContain('主进程管索引。')
     expect(system).toContain('卡片笔记复利。')
     expect(system).not.toContain('今日日记。')
+  } finally {
+    await app.close()
+    fake.server.close()
+  }
+})
+
+test('assistant settings switch between a personal key and the environment without losing a draft', async () => {
+  const vault = test.info().outputPath('vault')
+  const settings = test.info().outputPath('settings')
+  await mkdir(vault, { recursive: true })
+  await mkdir(settings, { recursive: true })
+  await writeFile(join(vault, '示例.md'), '示例')
+  const fake = await fakeDeepSeek(['收到'])
+  const path = join(settings, 'settings.json')
+  await writeFile(path, JSON.stringify({ aiBaseUrl: fake.url }))
+  const app = await launch(settings, { DEEPSEEK_API_KEY: 'sk-env' })
+  try {
+    const window = await app.firstWindow()
+    await openVault(app, window, vault)
+    await window.getByRole('treeitem', { name: '示例', exact: true }).click()
+    await window.getByRole('button', { name: '打开助手' }).click()
+    const pane = window.getByRole('complementary', { name: '助手' })
+    const ask = pane.getByRole('textbox', { name: '问助手' })
+    const gear = pane.getByRole('button', { name: '助手设置' })
+    const settingsDialog = window.getByRole('dialog', { name: '助手设置' })
+    const close = settingsDialog.getByRole('button', { name: '关闭' })
+    const save = settingsDialog.getByRole('button', { name: '保存并使用' })
+    const input = settingsDialog.locator('input')
+    await ask.fill('这篇讲什么？')
+    await gear.click()
+    await expect(settingsDialog).toContainText('DEEPSEEK_API_KEY')
+    await expect(settingsDialog.getByRole('link')).toHaveCount(0)
+    await expect(input).toHaveAttribute('type', 'password')
+    await input.fill(' sk-mine ')
+    await save.click()
+    await expect(settingsDialog.getByRole('status')).toContainText('已保存')
+    expect(await window.evaluate(() => window.mote.getAiSettings())).toEqual({
+      keySource: 'saved',
+      hasSaved: true,
+      hasEnv: true
+    })
+    expect(await readFile(path, 'utf8')).not.toContain('sk-mine')
+    await settingsDialog.getByRole('button', { name: '更换' }).click()
+    await expect(input).toHaveValue('')
+    await input.fill('sk-discard')
+    // A directory at the temporary file path makes an atomic settings write fail.
+    const tmp = path + '.tmp'
+    await mkdir(tmp)
+    try {
+      await save.click()
+      await expect(settingsDialog.getByRole('alert')).toContainText('无法更新')
+      await expect(input).toBeFocused()
+    } finally {
+      await rmdir(tmp)
+    }
+    await window.keyboard.press('Escape')
+    await expect(settingsDialog).toBeVisible()
+    await close.click()
+    await expect(ask).toHaveValue('这篇讲什么？')
+    await ask.press('Enter')
+    await expect(pane.locator('.assistant-answer')).toHaveText('收到')
+    expect(fake.seen[0].auth).toBe('Bearer sk-mine')
+    await gear.click()
+    await settingsDialog.getByRole('button', { name: '改用环境变量' }).click()
+    await expect(settingsDialog.getByRole('status')).toContainText('环境变量')
+    await close.click()
+    await ask.fill('还有呢？')
+    await ask.press('Enter')
+    await expect(pane.locator('.assistant-answer')).toHaveCount(2)
+    expect(fake.seen[1].auth).toBe('Bearer sk-env')
+    await gear.click()
+    await settingsDialog.getByRole('button', { name: '改用我的 API key' }).click()
+    await settingsDialog.getByRole('button', { name: '移除' }).click()
+    await expect(settingsDialog).toContainText('改用环境变量')
+    await settingsDialog.getByRole('button', { name: '确认移除' }).click()
+    await expect(settingsDialog.getByRole('status')).toContainText('已移除')
+    expect(await window.evaluate(() => window.mote.getAiSettings())).toEqual({
+      keySource: 'env',
+      hasSaved: false,
+      hasEnv: true
+    })
+    expect(await readFile(path, 'utf8')).not.toContain('keyCipher')
   } finally {
     await app.close()
     fake.server.close()

@@ -1,9 +1,10 @@
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { VaultPath } from '../core/ipc.ts'
-import { aiBaseUrlOf, buildMessages, envKey, streamChat } from './ai.ts'
+import { aiBaseUrlOf, buildMessages, envKey, resolveAiKey, streamChat } from './ai.ts'
 
 // A response whose body arrives in the given pieces, split wherever the network splits it.
 function streamed(pieces: string[], status = 200): typeof fetch {
@@ -101,5 +102,26 @@ describe('envKey', () => {
     const zdot = await mkdtemp(join(tmpdir(), 'mote-zdot-'))
     await writeFile(join(zdot, '.zshrc'), 'echo welcome\nexport DEEPSEEK_API_KEY=sk-shell\n')
     expect(await envKey({ SHELL: '/bin/zsh', ZDOTDIR: zdot, HOME: zdot }, true)).toBe('sk-shell')
+  })
+})
+
+describe('resolveAiKey', () => {
+  it('uses the selected key without disclosing either value in the settings view', () => {
+    fc.assert(
+      fc.property(fc.uuid(), fc.uuid(), (env, saved) => {
+        for (const source of ['env', 'saved'] as const) {
+          const { key, view } = resolveAiKey(env, saved, source)
+          expect(key).toBe(source === 'saved' ? saved : env)
+          expect(view).toEqual({ keySource: source, hasEnv: true, hasSaved: true })
+        }
+        expect(resolveAiKey(env, saved).key).toBe(env)
+        expect(resolveAiKey('', saved, 'env').key).toBe(saved)
+        expect(resolveAiKey(env, null, 'saved').key).toBe(env)
+      })
+    )
+    expect(resolveAiKey('', null)).toEqual({
+      key: null,
+      view: { keySource: null, hasEnv: false, hasSaved: false }
+    })
   })
 })

@@ -1897,11 +1897,18 @@ svg.lucide {
 }
 
 /* 同步状态 */
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 10px 10px;
+}
+
 .sync-status {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 10px 10px;
   padding: 4px 6px;
   border: 0;
   border-radius: 6px;
@@ -1946,7 +1953,7 @@ svg.lucide {
   }
 }
 
-/* 同步设置与确认删除 */
+/* 确认删除 */
 .sync-backdrop {
   position: fixed;
   inset: 0;
@@ -1990,59 +1997,10 @@ svg.lucide {
   padding: 8px 14px 14px;
 }
 
-.sync-field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.sync-field input,
-.sync-field textarea {
-  width: 100%;
-  padding: 7px 9px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--sidebar);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  resize: vertical;
-}
-
-.sync-field input:focus,
-.sync-field textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
 .sync-error {
   margin: 0;
   color: var(--danger);
   font-size: 12px;
-}
-
-.sync-state {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.sync-account {
-  margin: 0;
-  font-size: 13px;
-}
-
-.sync-account strong {
-  font-weight: 600;
-}
-
-.sync-note {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--muted);
 }
 
 .sync-code {
@@ -2055,24 +2013,6 @@ svg.lucide {
   font-size: 13px;
   overflow-wrap: anywhere;
   user-select: all;
-}
-
-.sync-links {
-  margin: 0;
-  font-size: 12px;
-}
-
-.sync-link {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--accent);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.sync-link:hover {
-  text-decoration: underline;
 }
 
 .sync-actions {

@@ -1,7 +1,7 @@
 import { app, safeStorage } from 'electron'
 import { basename, join } from 'node:path'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import type { FontMode, ThemeSource } from '../core/ipc'
+import type { AiKeySource, FontMode, ThemeSource } from '../core/ipc'
 import type { JournalHandler, RenameJournal } from './vault'
 
 const settingsFile = (): string => join(app.getPath('userData'), 'settings.json')
@@ -33,6 +33,7 @@ export type AppSettings = {
   aiBaseUrl?: string
   /** The DeepSeek API key, encrypted by the system keychain like the device token. */
   ai?: { keyCipher: string }
+  aiKeySource?: AiKeySource
 }
 
 /** The token is readable by no one but this user's login. */

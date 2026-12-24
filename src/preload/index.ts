@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   channels,
   type AiEvent,
+  type AiSettingsView,
   type FontMode,
   type MenuAction,
   type MoteApi,
@@ -102,6 +103,12 @@ const mote: MoteApi = {
     return () => ipcRenderer.off(channels.syncStatus, listener)
   },
   getAiSettings: () => ipcRenderer.invoke(channels.getAiSettings),
+  onAiSettingsChanged: (callback) => {
+    const listener = (_event: IpcRendererEvent, view: AiSettingsView): void => callback(view)
+    ipcRenderer.on(channels.aiSettingsChanged, listener)
+    return () => ipcRenderer.off(channels.aiSettingsChanged, listener)
+  },
+  selectAiKey: (source) => ipcRenderer.invoke(channels.selectAiKey, source),
   setAiKey: (key) => ipcRenderer.invoke(channels.setAiKey, key),
   clearAiKey: () => ipcRenderer.invoke(channels.clearAiKey),
   listTags: (dir) => ipcRenderer.invoke(channels.listTags, dir),

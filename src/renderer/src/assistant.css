@@ -46,7 +46,7 @@
   pointer-events: none;
 }
 
-/* The key form, shown until a key is saved. */
+/* First use links directly to Assistant settings. */
 .assistant-key {
   display: flex;
   flex-direction: column;
@@ -62,32 +62,6 @@
   font-size: 14.5px;
   line-height: 1.7;
   color: var(--text);
-}
-
-.assistant-key label {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--t3);
-}
-
-.assistant-key input {
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--edge);
-  border-radius: 7px;
-  background: var(--background);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  outline: none;
-  transition:
-    border-color 140ms ease,
-    box-shadow 140ms ease;
-}
-
-.assistant-key input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-bg);
 }
 
 .assistant-primary {
@@ -113,27 +87,6 @@
 .assistant-primary:disabled {
   opacity: 0.35;
   cursor: default;
-}
-
-.assistant-note {
-  margin: 8px 0 0;
-  line-height: 1.6;
-  color: var(--t3);
-  font-size: 11.5px;
-}
-
-.assistant-link {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--link);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.assistant-link:hover {
-  text-decoration: underline;
 }
 
 /* The conversation. */
@@ -647,4 +600,15 @@
   .assistant-picker {
     animation: none;
   }
+}
+
+.assistant-empty .assistant-source {
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+}
+
+.assistant-empty .assistant-source:hover {
+  background: transparent;
+  text-decoration: underline;
 }

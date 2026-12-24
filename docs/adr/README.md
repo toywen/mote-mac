@@ -41,7 +41,7 @@ ADR（Architecture Decision Record）是架构决策记录。每个文件记一�
 | [0028](0028-protocol-package-name.md)                                     | 协议包的 npm 名改用 mote-sync-protocol                    | 已接受，替代 0023 的包名部分 |
 | [0029](0029-public-registration-and-login.md)                             | 同步服务公开注册，用户用用户名和密码登录                  | 被 0030 替代（证书部分）     |
 | [0030](0030-plain-http-and-address-in-settings-file.md)                   | 现阶段同步走 HTTP，服务器地址放在配置文件                 | 已实现，替代 0029 的证书部分 |
-| [0031](0031-assistant-uses-deepseek-from-main.md)                         | 助手用 DeepSeek，只在主进程里联网                         | 被 0032 替代（范围选择部分） |
+| [0031](0031-assistant-uses-deepseek-from-main.md)                         | 助手用 DeepSeek，只在主进程里联网                         | 范围选择由 0032 替代，API key 选择由 0041 替代 |
 | [0032](0032-assistant-at-mentions-and-vault-scope.md)                     | 助手支持 @ 随打随引与全库默认范围                         | 已实现，标签部分被 0033 替代 |
 | [0033](0033-background-index.md)                                          | 打开笔记库先显示文件列表，链接和标签在后台解析            | 已实现，替代 0032 的标签部分 |
 | [0034](0034-open-on-todays-daily-note.md)                                 | 打开笔记库就在今天的日记里，日记输入后才写盘              | 已实现                       |
@@ -50,3 +50,4 @@ ADR（Architecture Decision Record）是架构决策记录。每个文件记一�
 | [0037](0037-sync-file-times.md)                                           | 同步带上创建时间和修改时间，服务端缺时设备补交            | 已实现，同步服务待部署       |
 | [0038](0038-hide-sync-service-address.md)                                 | 同步设置不显示服务地址                                    | 已实现                       |
 | [0039](0039-initial-sync-vault-name.md)                                   | 首次同步时用本地文件夹名设置服务端笔记库名称              | 已实现                       |
+| [0041](0041-assistant-key-source.md) | 偏好设置里选择助手的 API key | 已实现，替代 0031 的 API key 选择部分 |

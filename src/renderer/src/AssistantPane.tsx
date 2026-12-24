@@ -7,7 +7,7 @@ import {
   Folder,
   Hash,
   History,
-  KeyRound,
+  Settings,
   Library,
   Plus,
   Search,
@@ -129,12 +129,11 @@ export function AssistantPane(props: {
   doc: Doc | null
   links: Links
   hidden: boolean
+  settings: AiSettingsView | null
+  onSettings: () => void
   onClose: () => void
 }): React.JSX.Element {
-  const { vault, doc, links, hidden, onClose } = props
-  const [settings, setSettings] = useState<AiSettingsView | null>(null)
-  const [keyDraft, setKeyDraft] = useState('')
-  const [keyError, setKeyError] = useState('')
+  const { vault, doc, links, hidden, settings, onSettings, onClose } = props
   const [chats, setChats] = useState<Chat[]>(() => [newChat()])
   const [chatId, setChatId] = useState(() => chats[0].id)
   const chatNow = chats.find((c) => c.id === chatId) ?? chats[0]
@@ -158,10 +157,6 @@ export function AssistantPane(props: {
   const addRefBtn = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const streaming = chats.flatMap((c) => c.turns).find((t) => t.state === 'streaming')
-
-  useEffect(() => {
-    void window.mote.getAiSettings().then(setSettings)
-  }, [])
 
   useEffect(() => {
     let alive = true
@@ -425,17 +420,6 @@ export function AssistantPane(props: {
     })
   }
 
-  async function saveKey(): Promise<void> {
-    if (!keyDraft.trim()) return
-    try {
-      setSettings(await window.mote.setAiKey(keyDraft))
-      setKeyDraft('')
-      setKeyError('')
-    } catch {
-      setKeyError('系统钥匙串不可用，无法保存 API key')
-    }
-  }
-
   function insert(answer: string): void {
     const view = mainEditor()
     if (!view) return
@@ -571,19 +555,17 @@ export function AssistantPane(props: {
             >
               <Plus size={15} />
             </button>
-            {settings.keySource === 'saved' && (
-              <button
-                className="icon-button"
-                type="button"
-                title="更换 API key"
-                aria-label="更换 API key"
-                onClick={() => void window.mote.clearAiKey().then(setSettings)}
-              >
-                <KeyRound size={14} />
-              </button>
-            )}
           </>
         )}
+        <button
+          className="icon-button"
+          type="button"
+          title="助手设置"
+          aria-label="助手设置"
+          onClick={onSettings}
+        >
+          <Settings size={15} />
+        </button>
         <button
           className="icon-button"
           type="button"
@@ -595,43 +577,13 @@ export function AssistantPane(props: {
         </button>
       </header>
 
-      {settings && !settings.keySource ? (
-        <form
-          className="assistant-key"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void saveKey()
-          }}
-        >
-          <p className="assistant-key-lead">
-            助手用 DeepSeek 读你的笔记。在 shell 配置里设好环境变量 DEEPSEEK_API_KEY 后重开
-            mote，或者在这里填一个 API key。
-          </p>
-          <label htmlFor="assistant-key-input">DeepSeek API key</label>
-          <input
-            id="assistant-key-input"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="sk-…"
-            value={keyDraft}
-            onChange={(e) => setKeyDraft(e.target.value)}
-          />
-          {keyError && <p className="assistant-error">{keyError}</p>}
-          <button className="assistant-primary" type="submit" disabled={!keyDraft.trim()}>
-            保存
+      {!settings ? null : !settings.keySource ? (
+        <div className="assistant-key">
+          <p className="assistant-key-lead">设置 DeepSeek API key 后，就能向助手提问。</p>
+          <button type="button" className="assistant-primary" onClick={onSettings}>
+            设置 API key
           </button>
-          <p className="assistant-note">
-            key 用系统钥匙串加密，只存在这台电脑上。提问时，你选的笔记全文会发给 DeepSeek。
-          </p>
-          <button
-            type="button"
-            className="assistant-link"
-            onClick={() => void window.mote.openExternal('https://platform.deepseek.com/api_keys')}
-          >
-            去 DeepSeek 申请 key
-          </button>
-        </form>
+        </div>
       ) : (
         <>
           <div
@@ -644,6 +596,9 @@ export function AssistantPane(props: {
           >
             {!turns.length && (
               <div className="assistant-empty">
+                <button className="assistant-source" type="button" onClick={onSettings}>
+                  DeepSeek · {settings.keySource === 'env' ? '环境变量' : '我的 API key'}
+                </button>
                 <p>问问你的笔记。</p>
                 {pins.length > 0 ? (
                   <>

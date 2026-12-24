@@ -21,6 +21,7 @@ import {
   parseVaultPath,
   type AiAskInput,
   type AiEvent,
+  type AiKeySource,
   type AiSettingsView,
   type ContentHash,
   type CreateVaultInput,
@@ -52,14 +53,22 @@ import {
   sealToken,
   writeSettings
 } from './appData'
-import type { SyncSettings } from './appData'
+import type { AppSettings, SyncSettings } from './appData'
 import { SyncController } from './syncController'
 import { syncServerOf } from './syncServer'
 import { authenticate, type AuthSession } from './syncAuth'
 import { registerUpdaterIpc, Updater } from './updater'
 import { buildApplicationMenu } from './menu'
 import { setupCapture } from './capture'
-import { aiBaseUrlOf, buildMessages, envKey, MAX_SOURCE_CHARS, streamChat, type Source } from './ai'
+import {
+  aiBaseUrlOf,
+  buildMessages,
+  envKey,
+  resolveAiKey,
+  MAX_SOURCE_CHARS,
+  streamChat,
+  type Source
+} from './ai'
 import { dailyNotesIn, localDate, resolveScopePaths } from '../core/ai'
 
 app.setName('mote')
@@ -513,30 +522,44 @@ ipcMain.handle(channels.confirmSyncDeletions, (_event, dir: string) => {
   syncControllers.get(dir)?.confirmDeletions()
 })
 
-// DEEPSEEK_API_KEY wins over a key saved in the pane.
-async function aiKey(): Promise<{ key: string | null; view: AiSettingsView }> {
-  const fromEnv = await envKey(process.env, app.isPackaged)
-  if (fromEnv) return { key: fromEnv, view: { keySource: 'env' } }
-  const cipher = (await readSettings()).ai?.keyCipher
-  const saved = cipher ? openToken(cipher) : null
-  return { key: saved, view: { keySource: saved ? 'saved' : null } }
+async function aiKey(settings: AppSettings): Promise<ReturnType<typeof resolveAiKey>> {
+  const env = await envKey(process.env, app.isPackaged)
+  const cipher = settings.ai?.keyCipher
+  return resolveAiKey(env, cipher ? openToken(cipher) : null, settings.aiKeySource)
 }
 
-const aiView = async (): Promise<AiSettingsView> => (await aiKey()).view
+const aiView = async (): Promise<AiSettingsView> => (await aiKey(await readSettings())).view
+
+async function changeAiSettings(
+  update: Pick<AppSettings, 'ai' | 'aiKeySource'>
+): Promise<AiSettingsView> {
+  await writeSettings(update)
+  const view = await aiView()
+  for (const win of windows) {
+    if (!win.isDestroyed()) win.webContents.send(channels.aiSettingsChanged, view)
+  }
+  return view
+}
 
 ipcMain.handle(channels.getAiSettings, aiView)
 
-ipcMain.handle(channels.setAiKey, async (_event, key: string): Promise<AiSettingsView> => {
-  const clean = String(key).trim()
-  if (!clean) return aiView()
-  await writeSettings({ ai: { keyCipher: sealToken(clean) } })
-  return aiView()
+ipcMain.handle(channels.setAiKey, (_event, key: string) => {
+  const clean = key.trim()
+  if (!clean) throw new Error('请输入 API key')
+  return changeAiSettings({ ai: { keyCipher: sealToken(clean) }, aiKeySource: 'saved' })
 })
 
-ipcMain.handle(channels.clearAiKey, async (): Promise<AiSettingsView> => {
-  await writeSettings({ ai: undefined })
-  return aiView()
+ipcMain.handle(channels.selectAiKey, async (_event, source: AiKeySource) => {
+  const view = await aiView()
+  if (!(source === 'env' && view.hasEnv) && !(source === 'saved' && view.hasSaved)) {
+    throw new Error('所选 API key 不可用')
+  }
+  return changeAiSettings({ aiKeySource: source })
 })
+
+ipcMain.handle(channels.clearAiKey, () =>
+  changeAiSettings({ ai: undefined, aiKeySource: undefined })
+)
 
 ipcMain.handle(channels.listTags, (_event, dir: string) => currentVault(dir).listTags())
 
@@ -553,8 +576,8 @@ ipcMain.handle(channels.aiAsk, async (event, input: AiAskInput): Promise<void> =
   const fail = (message: string): void => emit({ id, kind: 'error', message })
 
   const settings = await readSettings()
-  const { key } = await aiKey()
-  if (!key) return fail('先设置环境变量 DEEPSEEK_API_KEY，或填写 DeepSeek 的 API key')
+  const { key } = await aiKey(settings)
+  if (!key) return fail('请在偏好设置的助手页填写 DeepSeek API key')
   const base = aiBaseUrlOf(settings.aiBaseUrl)
   if (!base.ok) return fail(base.error)
 
@@ -709,29 +732,32 @@ ipcMain.handle(channels.openExternal, async (_event, url: string) => {
   await shell.openExternal(url)
 })
 
-ipcMain.handle(channels.getTheme, (): ThemeState => ({
-  source: nativeTheme.themeSource,
-  shouldUseDarkColors: nativeTheme.shouldUseDarkColors
-}))
+function themeState(): ThemeState {
+  return { source: nativeTheme.themeSource, shouldUseDarkColors: nativeTheme.shouldUseDarkColors }
+}
 
-ipcMain.handle(channels.setTheme, async (_event, theme: ThemeSource): Promise<ThemeState> => {
-  nativeTheme.themeSource = theme
+function publishTheme(): void {
+  for (const win of windows) {
+    if (win.isDestroyed()) continue
+    win.setBackgroundColor(windowBackground())
+    win.webContents.send(channels.themeChanged, themeState())
+  }
+}
+
+async function setTheme(theme: ThemeSource): Promise<ThemeState> {
   await writeSettings({ theme })
-  return {
-    source: nativeTheme.themeSource,
-    shouldUseDarkColors: nativeTheme.shouldUseDarkColors
-  }
-})
+  const before = nativeTheme.shouldUseDarkColors
+  nativeTheme.themeSource = theme
+  // Electron only emits "updated" when the effective appearance changes.
+  if (before === nativeTheme.shouldUseDarkColors) publishTheme()
+  return themeState()
+}
 
-ipcMain.handle(channels.toggleTheme, async (): Promise<ThemeState> => {
-  const next: ThemeSource = nativeTheme.shouldUseDarkColors ? 'light' : 'dark'
-  nativeTheme.themeSource = next
-  await writeSettings({ theme: next })
-  return {
-    source: nativeTheme.themeSource,
-    shouldUseDarkColors: nativeTheme.shouldUseDarkColors
-  }
-})
+ipcMain.handle(channels.getTheme, themeState)
+ipcMain.handle(channels.setTheme, (_event, theme: ThemeSource) => setTheme(theme))
+ipcMain.handle(channels.toggleTheme, () =>
+  setTheme(nativeTheme.shouldUseDarkColors ? 'light' : 'dark')
+)
 
 ipcMain.handle(channels.getFont, (): FontMode => currentFont)
 
@@ -918,17 +944,7 @@ app.whenReady().then(async () => {
     return serveFile(list, request)
   })
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
-  nativeTheme.on('updated', () => {
-    for (const win of windows) {
-      if (!win.isDestroyed()) {
-        win.setBackgroundColor(windowBackground())
-        win.webContents.send(channels.themeChanged, {
-          source: nativeTheme.themeSource,
-          shouldUseDarkColors: nativeTheme.shouldUseDarkColors
-        })
-      }
-    }
-  })
+  nativeTheme.on('updated', publishTheme)
   await createWindow(defaultDir)
   // Only a packaged app can install an update. Dev and e2e builds must not reach the network.
   if (app.isPackaged)

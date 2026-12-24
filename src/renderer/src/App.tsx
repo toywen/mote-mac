@@ -12,6 +12,7 @@ import {
   PencilLine,
   RefreshCw,
   Search,
+  Settings,
   Sparkles,
   X
 } from 'lucide-react'
@@ -30,7 +31,7 @@ import { CreateVaultModal } from './CreateVaultModal'
 import { FileTree, type FileTreeHandle } from './FileTree'
 import { parseSortOrder, type SortOrder } from './tree'
 import { nextFont, type FontMode } from '../../core/ipc'
-import type { SyncStatusView } from '../../core/ipc'
+import type { AiSettingsView, SyncStatusView, ThemeSource } from '../../core/ipc'
 import { groupHits } from '../../core/hits'
 import { buildLinkIndex } from '../../core/resolve'
 import { isHtmlPath } from '../../core/fileUrl'
@@ -42,7 +43,7 @@ import { NoteEditor } from './NoteEditor'
 import { PdfViewer } from './PdfViewer'
 import { QuickOpen } from './QuickOpen'
 import { SearchPanel } from './SearchPanel'
-import { SyncSettings } from './SyncSettings'
+import { Preferences, type SettingsPage } from './Preferences'
 import { syncStatusDetail, syncStatusText } from './syncText'
 import { TabBar } from './TabBar'
 import { UpdateNotification } from './UpdateNotification'
@@ -98,13 +99,30 @@ function App(): React.JSX.Element {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchFocus, setSearchFocus] = useState(0)
   const [backlinksOpen, setBacklinksOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(null)
   const [vaultMenuPos, setVaultMenuPos] = useState<{ top: number; left: number } | null>(null)
   const [vaultSwitcherOpen, setVaultSwitcherOpen] = useState(false)
   const [createVaultMode, setCreateVaultMode] = useState<'normal' | 'sync-restore' | null>(null)
   // The pane stays mounted once opened, so closing it keeps the conversation for this window.
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [assistantMounted, setAssistantMounted] = useState(false)
+  const [aiSettings, setAiSettings] = useState<AiSettingsView | null>(null)
+  const needsAi = assistantMounted || settingsPage === 'ai'
+  useEffect(() => {
+    if (!needsAi) return
+    let initial = true
+    const off = window.mote.onAiSettingsChanged((view) => {
+      initial = false
+      setAiSettings(view)
+    })
+    void window.mote.getAiSettings().then((view) => {
+      if (initial) setAiSettings(view)
+    })
+    return () => {
+      initial = false
+      off()
+    }
+  }, [needsAi])
   const toggleAssistant = useCallback(() => {
     setAssistantMounted(true)
     setAssistantOpen((open) => !open)
@@ -129,6 +147,7 @@ function App(): React.JSX.Element {
       off?.()
     }
   }, [vault?.dir])
+  const [theme, setTheme] = useState<ThemeSource>('system')
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
       return window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -261,10 +280,12 @@ function App(): React.JSX.Element {
     media?.addEventListener('change', updateMedia)
 
     const offTheme = window.mote?.onThemeChanged?.((state) => {
+      setTheme(state.source)
       setIsDark(state.shouldUseDarkColors)
     })
 
     void window.mote?.getTheme?.().then((state) => {
+      setTheme(state.source)
       setIsDark(state.shouldUseDarkColors)
     })
 
@@ -275,7 +296,11 @@ function App(): React.JSX.Element {
   }, [])
   useEffect(() => {
     function keyDown(event: KeyboardEvent): void {
-      if (event.metaKey && !event.shiftKey && !event.altKey && event.code === 'KeyN') {
+      if (settingsPage) return
+      if (event.metaKey && !event.shiftKey && !event.altKey && event.code === 'Comma') {
+        event.preventDefault()
+        setSettingsPage('appearance')
+      } else if (event.metaKey && !event.shiftKey && !event.altKey && event.code === 'KeyN') {
         event.preventDefault()
         setSidebarOpen(true)
         setSidebarView('files')
@@ -349,11 +374,12 @@ function App(): React.JSX.Element {
     }
     window.addEventListener('keydown', keyDown, true)
     return () => window.removeEventListener('keydown', keyDown, true)
-  }, [])
+  }, [settingsPage, doc?.path])
 
   useEffect(() => {
     if (!window.mote?.onMenuAction) return
     const offMenu = window.mote.onMenuAction((action) => {
+      if (settingsPage && action !== 'toggle-theme' && action !== 'toggle-font') return
       switch (action) {
         case 'new-note':
           setSidebarOpen(true)
@@ -444,7 +470,7 @@ function App(): React.JSX.Element {
           void window.mote?.toggleTheme?.()
           break
         case 'open-settings':
-          setSettingsOpen(true)
+          setSettingsPage('appearance')
           break
         case 'toggle-assistant':
           if (vault) toggleAssistant()
@@ -464,7 +490,7 @@ function App(): React.JSX.Element {
       }
     })
     return () => offMenu()
-  }, [doc, vault, mode, busy, toggleAssistant])
+  }, [doc, vault, mode, busy, toggleAssistant, settingsPage])
 
   const vaultName = vault ? vault.dir.split('/').pop() || '/' : ''
   // The vault row's buttons and the ⋯ menu that holds the ones a narrow sidebar has no room for.
@@ -741,20 +767,31 @@ function App(): React.JSX.Element {
               </nav>
             </>
           )}
-          <button
-            type="button"
-            className={`sync-status is-${syncStatus?.state ?? 'unset'}`}
-            title={syncStatusDetail(syncStatus) || '同步设置'}
-            aria-label={`${syncStatusText(syncStatus)}，打开同步设置`}
-            onClick={() => setSettingsOpen(true)}
-          >
-            <RefreshCw
-              size={12}
-              strokeWidth={1.6}
-              className={syncStatus?.state === 'syncing' ? 'is-spinning' : undefined}
-            />
-            <span>{syncStatusText(syncStatus)}</span>
-          </button>
+          <div className="sidebar-footer">
+            <button
+              type="button"
+              className={`sync-status is-${syncStatus?.state ?? 'unset'}`}
+              title={syncStatusDetail(syncStatus) || '同步设置'}
+              aria-label={`${syncStatusText(syncStatus)}，打开同步设置`}
+              onClick={() => setSettingsPage('sync')}
+            >
+              <RefreshCw
+                size={12}
+                strokeWidth={1.6}
+                className={syncStatus?.state === 'syncing' ? 'is-spinning' : undefined}
+              />
+              <span>{syncStatusText(syncStatus)}</span>
+            </button>
+            <button
+              className="icon-button"
+              type="button"
+              title="偏好设置（⌘,）"
+              aria-label="偏好设置"
+              onClick={() => setSettingsPage('appearance')}
+            >
+              <Settings size={16} />
+            </button>
+          </div>
         </aside>
       )}
       {vault && sidebarOpen && (
@@ -933,6 +970,8 @@ function App(): React.JSX.Element {
           doc={doc}
           links={links && { index: links.index, config: links.config }}
           hidden={!assistantOpen}
+          settings={aiSettings}
+          onSettings={() => setSettingsPage('ai')}
           onClose={() => setAssistantOpen(false)}
         />
       )}
@@ -1002,13 +1041,23 @@ function App(): React.JSX.Element {
             const ok = await workspace.createVault(input)
             if (ok) {
               setCreateVaultMode(null)
-              if (wasSync) setSettingsOpen(true)
+              if (wasSync) setSettingsPage('sync')
             }
           }}
         />
       )}
-      {settingsOpen && vault && (
-        <SyncSettings dir={vault.dir} onClose={() => setSettingsOpen(false)} />
+      {settingsPage && (
+        <Preferences
+          key={vault?.dir}
+          page={settingsPage}
+          onPage={setSettingsPage}
+          vaultName={vaultName}
+          status={syncStatus}
+          theme={theme}
+          font={fontMode}
+          ai={aiSettings}
+          onClose={() => setSettingsPage(null)}
+        />
       )}
       {syncStatus?.state === 'blocked' && vault && !deletionDismissed && (
         <div className="sync-backdrop" role="presentation">

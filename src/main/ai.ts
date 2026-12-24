@@ -1,7 +1,20 @@
 import { execFile } from 'node:child_process'
-import type { AiMessage, VaultPath } from '../core/ipc.ts'
+import type { AiKeySource, AiMessage, AiSettingsView, VaultPath } from '../core/ipc.ts'
 
 export const KEY_VARIABLE = 'DEEPSEEK_API_KEY'
+
+// Installations with no explicit choice retain the original environment-first behavior.
+export function resolveAiKey(
+  env: string,
+  saved: string | null,
+  preferred?: AiKeySource
+): { key: string | null; view: AiSettingsView } {
+  const keySource = saved && (preferred === 'saved' || !env) ? 'saved' : env ? 'env' : null
+  return {
+    key: keySource === 'saved' ? saved : env || null,
+    view: { keySource, hasEnv: !!env, hasSaved: !!saved }
+  }
+}
 
 // The key from the environment. A Mac app opened from the Finder or the Dock does not get the
 // variables your shell profile sets, so a packaged app asks an interactive login shell once.
