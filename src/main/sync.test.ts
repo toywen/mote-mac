@@ -599,8 +599,11 @@ describe('the times rules', () => {
       ctime: 5,
       mtime: 10
     })
-    // A 修改时间 before the 创建时间 can only show as the 创建时间.
-    expect(timesToSet({ ctime: 8, mtime: 2 }, { ctime: 8, mtime: 8 })).toBeNull()
+    // APFS can preserve a 修改时间 before the 创建时间 through its birth-time API.
+    expect(timesToSet({ ctime: 8, mtime: 2 }, { ctime: 8, mtime: 8 })).toEqual({
+      ctime: 8,
+      mtime: 2
+    })
   })
 
   it('bring every device to the earliest 创建时间 in two rounds, and then commit nothing', () => {
@@ -623,7 +626,7 @@ describe('the times rules', () => {
             if (set)
               devices[i] = {
                 ctime: Math.min(local.ctime, set.ctime),
-                mtime: Math.max(set.mtime, set.ctime)
+                mtime: set.mtime
               }
           }
         }

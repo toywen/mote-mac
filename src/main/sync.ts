@@ -177,12 +177,12 @@ export function improves(server: ServerFile, local: FileTimes): boolean {
 
 /**
  * The times that make a file show the service's, or null when it already does. They follow what
- * `Vault.writeFile` can do: the 创建时间 only moves earlier, and the 修改时间 is never before it.
+ * `Vault.writeFile` can do: the 创建时间 only moves earlier, and 修改时间 may precede it.
  */
 export function timesToSet(server: Times, local: FileTimes): FileTimes | null {
   if (server.ctime === null && server.mtime === null) return null
   const ctime = Math.min(server.ctime ?? local.ctime, local.ctime)
-  const mtime = Math.max(server.mtime ?? local.mtime, ctime)
+  const mtime = server.mtime ?? local.mtime
   return ctime === local.ctime && mtime === local.mtime ? null : { ctime, mtime }
 }
 

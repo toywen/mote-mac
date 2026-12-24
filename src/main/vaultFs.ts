@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, realpath, rename, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -42,14 +43,31 @@ export function timesOf(stats: Stats): FileTimes {
   return { ctime: Math.round(stats.birthtimeMs), mtime: Math.round(stats.mtimeMs) }
 }
 
-// macOS has no call that sets the 创建时间, but a 修改时间 before it moves it back to that time.
-// So this sets the 修改时间 to the 创建时间 first, then to its own value. The 创建时间 only ever
-// moves earlier, and a 修改时间 before the 创建时间 becomes the 创建时间.
+// Node cannot set birth time directly. The fast path moves it earlier with utimes.
+// If mtime precedes birth, restore birth with Foundation on the inherited descriptor;
+// the child receives no vault path and cannot follow a replaced path or symlink.
 export async function setTimes(file: FileHandle, times: FileTimes): Promise<void> {
+  const restore =
+    process.platform === 'darwin' && times.mtime < times.ctime
+      ? Math.min(times.ctime, Math.round((await file.stat()).birthtimeMs))
+      : null
   const ctime = new Date(times.ctime)
   await file.utimes(ctime, ctime)
-  const mtime = new Date(Math.max(times.mtime, times.ctime))
+  const mtime = new Date(times.mtime)
   await file.utimes(mtime, mtime)
+  if (restore !== null && restore > times.mtime) await restoreBirth(file, restore)
+}
+
+function restoreBirth(file: FileHandle, ms: number): Promise<void> {
+  const script = `ObjC.import("Foundation");var error=Ref();var date=$.NSDate.dateWithTimeIntervalSince1970(${ms / 1000});var attrs=$.NSDictionary.dictionaryWithObjectForKey(date,$.NSFileCreationDate);if(!$.NSFileManager.defaultManager.setAttributesOfItemAtPathError(attrs,"/dev/fd/3",error))throw Error("Cannot restore birth time");`
+  return new Promise((done, fail) => {
+    const child = spawn('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script], {
+      stdio: ['ignore', 'ignore', 'pipe', file.fd],
+      timeout: 5000
+    })
+    child.on('error', fail)
+    child.on('exit', (code) => (code === 0 ? done() : fail(new Error('无法恢复创建时间'))))
+  })
 }
 
 export function openExisting(full: InVault, access: 'read' | 'readWrite'): Promise<FileHandle> {
