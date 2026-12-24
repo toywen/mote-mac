@@ -42,31 +42,40 @@ function timesAt(path: string): Promise<FileTimes | null> {
   )
 }
 
-// The times of each file in a folder, read at once. Null for a folder, a link, or a file now gone.
-function folderTimes(dir: string, entries: Dirent[]): Promise<(FileTimes | null)[]> {
+// Entry times, read at once. Links, hidden entries and vanished entries have no times.
+function folderTimes(
+  dir: string,
+  entries: Dirent[],
+  foldersOnly = false
+): Promise<(FileTimes | null)[]> {
   return Promise.all(
     entries.map((entry) =>
-      entry.isFile() && !entry.name.startsWith('.') ? timesAt(join(dir, entry.name)) : null
+      (entry.isDirectory() || (!foldersOnly && entry.isFile())) && !entry.name.startsWith('.')
+        ? timesAt(join(dir, entry.name))
+        : null
     )
   )
 }
 
-export async function scanVault(root: string): Promise<Map<VaultPath, VaultEntry>> {
+export async function scanVault(
+  root: string,
+  foldersOnly = false
+): Promise<Map<VaultPath, VaultEntry>> {
   const result = new Map<VaultPath, VaultEntry>()
   async function visit(dir: string, prefix: string): Promise<void> {
     const entries = await readdir(dir, { withFileTypes: true }).catch((error: unknown) => {
       if (!prefix || !missing(error)) throw error
       return []
     })
-    const times = await folderTimes(dir, entries)
+    const times = await folderTimes(dir, entries, foldersOnly)
     for (const [i, entry] of entries.entries()) {
       if (entry.name.startsWith('.')) continue
       const path = parseVaultPath(prefix + entry.name)
       const at = times[i]
-      if (entry.isDirectory()) {
-        result.set(path, { path, kind: 'folder' })
+      if (entry.isDirectory() && at) {
+        result.set(path, { path, kind: 'folder', ...at })
         await visit(join(dir, entry.name), path + '/')
-      } else if (at) {
+      } else if (at && !foldersOnly) {
         result.set(path, { path, kind: kind(path), ...at })
       }
     }
@@ -76,16 +85,16 @@ export async function scanVault(root: string): Promise<Map<VaultPath, VaultEntry
   const moteAttachments = join(root, '.mote', 'attachments')
   async function visitAttachments(dir: string, prefix: string): Promise<void> {
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
-    const times = await folderTimes(dir, entries)
+    const times = await folderTimes(dir, entries, foldersOnly)
     for (const [i, entry] of entries.entries()) {
       if (entry.name.startsWith('.')) continue
       try {
         const path = parseVaultPath(prefix + entry.name)
         const at = times[i]
-        if (entry.isDirectory()) {
-          result.set(path, { path, kind: 'folder' })
+        if (entry.isDirectory() && at) {
+          result.set(path, { path, kind: 'folder', ...at })
           await visitAttachments(join(dir, entry.name), path + '/')
-        } else if (at) {
+        } else if (at && !foldersOnly) {
           result.set(path, { path, kind: 'file', ...at })
         }
       } catch {

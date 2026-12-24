@@ -1,0 +1,23 @@
+[
+  {
+    "case": "new client / old server",
+    "fileUploaded": true,
+    "folderRequests": 0
+  },
+  {
+    "case": "actual old parser / new server",
+    "pages": 2,
+    "fileCount": 1,
+    "folderCount": 503,
+    "cursor": 504,
+    "secondPageAfterCursor": {
+      "changes": [],
+      "next": 504,
+      "complete": true
+    }
+  },
+  {
+    "case": "old database -> new server -> old server rollback",
+    "fileBytesAndTimesRetained": true
+  }
+]

@@ -1,0 +1,60 @@
+fixed exit 0
+
+ RUN  v5.1.1 /Users/wenli/codes/mote-mac
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 4 skipped (5)
+   Start at  21:43:00
+   Duration  197ms (tests 78%, import 17%, transform 4%, worker 1%)
+
+
+mutant exit 1
+
+ RUN  v5.1.1 /Users/wenli/codes/mote-mac
+
+ ❯ src/main/folderTimes.test.ts (5 tests | 1 failed | 4 skipped) 104ms
+   ❯ folder times (5)
+     × folder snapshots wait for queued remote mutations and never publish sync-caused temporary times 103ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 skipped (5)
+   Start at  21:43:00
+   Duration  203ms (tests 68%, import 17%, transform 14%, worker 1%)
+
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/main/folderTimes.test.ts > folder times > folder snapshots wait for queued remote mutations and never publish sync-caused temporary times
+Error: Property failed after 1 tests
+{ seed: -460017131, path: "0:0:0:0", endOnFailure: true }
+Counterexample: [{"ctime":1000000000000,"mtime":1500000000000}]
+Shrunk 3 time(s)
+
+Hint: Enable verbose mode in order to have the list of all failing values encountered during the run
+ ❯ buildError node_modules/fast-check/lib/fast-check.js:2497:16
+ ❯ asyncThrowIfFailed node_modules/fast-check/lib/fast-check.js:2509:8
+
+Caused by: AssertionError: expected { path: 'snapshot-3', …(3) } to match object { ctime: 1000000000000, …(1) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "ctime": 1000000000000,
+-   "mtime": 1500000000000,
++   "mtime": 1798119780982,
+  }
+
+ ❯ src/main/folderTimes.test.ts:100:67
+ ❯ AsyncProperty.run node_modules/fast-check/lib/fast-check.js:1241:19
+ ❯ asyncPropertyExecution node_modules/fast-check/lib/fast-check.js:2604:14
+ ❯ asyncRunIt node_modules/fast-check/lib/fast-check.js:2597:15
+ ❯ src/main/folderTimes.test.ts:70:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯

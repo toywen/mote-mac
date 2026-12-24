@@ -1,0 +1,130 @@
+{
+  "work": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-folder-prototype-xTKBFx",
+  "results": [
+    {
+      "experiment": "apply order",
+      "order": "parent-first",
+      "rounds": 5,
+      "echoCommits": 5,
+      "stat": {
+        "ctime": 1500000000000,
+        "mtime": 1798116498852
+      }
+    },
+    {
+      "experiment": "apply order",
+      "order": "parent-last",
+      "rounds": 5,
+      "echoCommits": 0,
+      "stat": {
+        "ctime": 1500000000000,
+        "mtime": 1600000000000
+      }
+    },
+    {
+      "experiment": "concurrent merge",
+      "rule": "min/min",
+      "operations": [
+        {
+          "op": "add",
+          "ctime": 1500000000000,
+          "mtime": 1800000000000
+        },
+        {
+          "op": "delete",
+          "ctime": 1400000000000,
+          "mtime": 1700000000000
+        },
+        {
+          "op": "rename",
+          "ctime": 1450000000000,
+          "mtime": 1900000000000
+        }
+      ],
+      "converged": {
+        "ctime": 1400000000000,
+        "mtime": 1700000000000
+      },
+      "secondRoundCommits": 0
+    },
+    {
+      "experiment": "concurrent merge",
+      "rule": "min/max",
+      "operations": [
+        {
+          "op": "add",
+          "ctime": 1500000000000,
+          "mtime": 1800000000000
+        },
+        {
+          "op": "delete",
+          "ctime": 1400000000000,
+          "mtime": 1700000000000
+        },
+        {
+          "op": "rename",
+          "ctime": 1450000000000,
+          "mtime": 1900000000000
+        }
+      ],
+      "converged": {
+        "ctime": 1400000000000,
+        "mtime": 1900000000000
+      },
+      "secondRoundCommits": 0
+    },
+    {
+      "experiment": "updated meaning",
+      "raw": {
+        "editExistingChild": "unchanged",
+        "renameChild": "changes",
+        "empty": "has time"
+      },
+      "derived": {
+        "before": 1700000000000,
+        "afterDeleteNewest": 1600000000000,
+        "renameChild": "unchanged",
+        "empty": null
+      },
+      "creationOnly": {
+        "folderFields": 1,
+        "updated": "max of live descendant times",
+        "mtimeRestorationRequired": false
+      }
+    },
+    {
+      "experiment": "transport",
+      "feed": "additive array in shared feed",
+      "requests": 1,
+      "payloadBytes": 310,
+      "commits": 2,
+      "oldClientSeesFileShapesOnly": true
+    },
+    {
+      "experiment": "transport",
+      "feed": "parallel feed",
+      "requests": 2,
+      "payloadBytes": 336,
+      "commits": 2,
+      "oldClientSeesFileShapesOnly": true
+    },
+    {
+      "experiment": "scan",
+      "includeFolders": false,
+      "files": 1000,
+      "folders": 100,
+      "rounds": 10,
+      "statCalls": 10000,
+      "totalMs": 96.20875000000001
+    },
+    {
+      "experiment": "scan",
+      "includeFolders": true,
+      "files": 1000,
+      "folders": 100,
+      "rounds": 10,
+      "statCalls": 11000,
+      "totalMs": 123.17891600000002
+    }
+  ]
+}

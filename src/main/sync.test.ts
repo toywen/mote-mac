@@ -239,7 +239,8 @@ async function save(vault: Vault, path: string, change: (text: string) => string
 
 describe('the state table', () => {
   const state: SyncState = {
-    version: 2,
+    version: 3,
+    folders: {},
     serverUrl: 'https://s',
     seq: 7 as Seq,
     files: {
@@ -262,7 +263,8 @@ describe('the state table', () => {
   it('starts over when the table is unreadable or belongs to another server', async () => {
     const file = stateFile(join(base, 'state'), 'v')
     const empty = (url: string): SyncState => ({
-      version: 2,
+      version: 3,
+      folders: {},
       serverUrl: url,
       seq: 0 as Seq,
       files: {}
@@ -678,7 +680,8 @@ describe('a merge that gives back the local bytes', () => {
         }
         const stateDir = join(base, `state-${++run}`)
         await saveState(stateFile(stateDir, 'v'), {
-          version: 2,
+          version: 3,
+          folders: {},
           serverUrl: 'http://fake',
           seq: 1 as Seq,
           files: { [path]: { hash: sha(synced), seq: 1 as Seq, ctime: null, mtime: null } }

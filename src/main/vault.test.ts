@@ -68,6 +68,10 @@ const throughSymlink: Record<keyof Vault, DiskCall | 'takes no path to the disk'
   countInboundLinks: 'takes no path to the disk',
   subscribe: 'takes no path to the disk',
   listFiles: 'takes no path to the disk',
+  listFolders: 'takes no path to the disk',
+  readFolderTimes: (v) => v.readFolderTimes(p('link/secret')),
+  setFolderTimes: (v) => v.setFolderTimes(p('link/secret'), { ctime: 1000, mtime: 2000 }),
+  removeFolder: (v) => v.removeFolder(p('link/secret')),
   filePath: (v) => v.filePath(p('link/secret.md')),
   readFile: (v) => v.readFile(p('link/secret.md')),
   readWithTimes: (v) => v.readWithTimes(p('link/secret.md')),
@@ -325,7 +329,7 @@ describe('file times', () => {
   const timesOf = (entries: VaultEntry[] | undefined, path: string): unknown =>
     entries?.find((entry) => entry.path === path)
 
-  it('are read from the file system for every file, attachments included, and not for folders', async () => {
+  it('are read from the file system for every file, attachments included, and folders', async () => {
     await mkdir(join(root, 'sub'))
     await writeFile(join(root, 'sub', 'c.md'), 'c')
     await mkdir(join(root, '.mote', 'attachments'), { recursive: true })
@@ -347,7 +351,13 @@ describe('file times', () => {
         mtime: Math.round(stats.mtimeMs)
       })
     }
-    expect(timesOf(entries, 'sub')).toEqual({ path: 'sub', kind: 'folder' })
+    const sub = await lstat(join(root, 'sub'))
+    expect(timesOf(entries, 'sub')).toEqual({
+      path: 'sub',
+      kind: 'folder',
+      ctime: Math.round(sub.birthtimeMs),
+      mtime: Math.round(sub.mtimeMs)
+    })
 
     const created = await vault.createNoteInVault(p('sub'), 'new')
     const stats = await lstat(join(root, created))
@@ -454,7 +464,7 @@ describe('what the sync module uses', () => {
     for (const file of files) expect(file.times).toEqual(await at(file.path))
   })
 
-  it('gives a written file its times: the 创建时间 only moves earlier, the 修改时间 never before it', async () => {
+  it('gives a written file its times: the 创建时间 only moves earlier and 修改时间 remains independent', async () => {
     expect(await vault.writeFile(p('new.md'), Buffer.from('n'), null, OLD)).toEqual({ ok: true })
     expect(await vault.readWithTimes(p('new.md'))).toEqual({ bytes: Buffer.from('n'), times: OLD })
     const later = { ctime: OLD.ctime + 1000, mtime: OLD.mtime + 1000 }
@@ -466,7 +476,7 @@ describe('what the sync module uses', () => {
     expect(await vault.writeFile(p('b.md'), Buffer.from('B'), sha('b'), backwards)).toEqual({
       ok: true
     })
-    expect(await at('b.md')).toEqual({ ctime: OLD.mtime, mtime: OLD.mtime })
+    expect(await at('b.md')).toEqual({ ctime: OLD.mtime, mtime: OLD.ctime })
   })
 
   it('sets only the times over the same bytes, and the renderer hears of no change', async () => {

@@ -30,7 +30,8 @@ export type FileTimes = { ctime: number; mtime: number }
 
 // Main reads a file's times from the file system and is their only writer.
 export type VaultEntry =
-  { path: VaultPath; kind: 'folder' } | ({ path: VaultPath; kind: 'note' | 'file' } & FileTimes)
+  | ({ path: VaultPath; kind: 'folder' } & FileTimes)
+  | ({ path: VaultPath; kind: 'note' | 'file' } & FileTimes)
 
 export type VaultConfig = {
   useMarkdownLinks: boolean

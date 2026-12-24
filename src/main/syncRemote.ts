@@ -5,6 +5,9 @@ import type { PeerCertificate } from 'node:tls'
 import {
   isErrorCode,
   parseChangesPage,
+  parseFolderResult,
+  type FolderCommit,
+  type FolderResult,
   parseCommitResult,
   parseRenameVaultResult,
   parseServerMessage,
@@ -26,6 +29,7 @@ export interface Remote {
   listVaults(): Promise<VaultList>
   /** Names a newly-created server vault once; an established name is left unchanged. */
   renameVaultIfDefault?(name: string): Promise<VaultInfo>
+  commitFolder?(item: FolderCommit): Promise<FolderResult>
   changes(since: Seq): Promise<ChangesPage>
   /** A 409 resolves to `{ ok: false, conflict }`, like the protocol's body. */
   commit(item: CommitItem): Promise<CommitResult>
@@ -131,6 +135,9 @@ export function createRemote(config: RemoteConfig, heartbeatMs = HEARTBEAT_MS): 
     },
     async changes(since) {
       return parseChangesPage(await json('GET', `${vault}/changes?since=${since}`))
+    },
+    async commitFolder(item) {
+      return parseFolderResult(await json('POST', `${vault}/folders`, item, [200, 409]))
     },
     async commit(item) {
       return parseCommitResult(await json('POST', `${vault}/changes`, item, [200, 409]))

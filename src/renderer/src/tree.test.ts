@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { VaultEntry, VaultPath } from '../../core/ipc'
 import { buildTree, parseSortOrder, type SortOrder, type TreeNode } from './tree'
 
-const folder = (path: string): VaultEntry => ({ path: path as VaultPath, kind: 'folder' })
+const folder = (path: string): VaultEntry => ({
+  path: path as VaultPath,
+  kind: 'folder',
+  ctime: 0,
+  mtime: 0
+})
 const note = (path: string, ctime: number, mtime: number): VaultEntry => ({
   path: path as VaultPath,
   kind: path.endsWith('.md') ? 'note' : 'file',

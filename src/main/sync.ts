@@ -4,6 +4,7 @@ import {
   isVaultPath,
   mergeText,
   nextTimes,
+  type FolderChange,
   ProtocolError,
   type Change,
   type CommitResult,
@@ -42,7 +43,8 @@ export type SyncStatus = {
 export type SyncVault = Pick<
   Vault,
   'listFiles' | 'readFile' | 'readWithTimes' | 'writeFile' | 'trash' | 'subscribe'
->
+> &
+  Partial<Pick<Vault, 'listFolders' | 'readFolderTimes' | 'setFolderTimes' | 'removeFolder'>>
 
 export interface SyncOptions {
   vault: SyncVault
@@ -254,6 +256,9 @@ export class Sync {
   private allowDeletions = false
   /** Whether the service keeps file times. Only then does this device commit times on their own. */
   private keepsTimes = false
+  private keepsFolders = false
+  private folderWork: Promise<void> = Promise.resolve()
+  private folderPending = 0
 
   /** The highest seq fetched. `state.seq` trails it until those changes are on disk. */
   private cursor = 0 as Seq
@@ -303,7 +308,12 @@ export class Sync {
     this.ready.clear()
     this.socket?.close()
     this.socket = undefined
-    await Promise.all([this.flushing, this.lanes.note.idle(), this.lanes.attachment.idle()])
+    await Promise.all([
+      this.flushing,
+      this.lanes.note.idle(),
+      this.lanes.attachment.idle(),
+      this.folderWork
+    ])
     clearTimeout(this.saveTimer)
     this.saveTimer = undefined
     await this.save()
@@ -312,7 +322,11 @@ export class Sync {
 
   status(): SyncStatus {
     const pending =
-      this.waiting.size + this.ready.size + this.lanes.note.size + this.lanes.attachment.size
+      this.waiting.size +
+      this.ready.size +
+      this.lanes.note.size +
+      this.lanes.attachment.size +
+      this.folderPending
     const state: SyncStatus['state'] =
       this.link === 'blocked' || this.link === 'error'
         ? this.link
@@ -351,8 +365,20 @@ export class Sync {
     this.pulls.length = 0
     this.emit()
     try {
-      const { vaults, fileTimes } = await this.remote.listVaults()
+      const { vaults, fileTimes, folderTimes } = await this.remote.listVaults()
       this.keepsTimes = fileTimes
+      this.keepsFolders =
+        folderTimes === true &&
+        !!this.remote.commitFolder &&
+        !!this.vault.listFolders &&
+        !!this.vault.readFolderTimes &&
+        !!this.vault.setFolderTimes &&
+        !!this.vault.removeFolder
+      if (this.keepsFolders && !this.state.folderTimes) {
+        this.cursor = this.state.seq = 0 as Seq
+        this.state.folderTimes = true
+        this.changed()
+      }
       const selected = vaults.find((vault) => vault.id === this.config.vaultId)
       if (!selected) {
         throw new RemoteError(403, `同步服务上没有笔记库 ${this.config.vaultId}`, 'forbidden')
@@ -438,14 +464,33 @@ export class Sync {
         this.pullAgain = false
         const applied: Promise<boolean>[] = []
         let since = this.cursor
+        const folders: FolderChange[] = []
+        const files: Change[] = []
         for (;;) {
           const page = await this.remote.changes(since)
           if (gen !== this.gen) return
-          for (const change of page.changes) {
-            applied.push(this.enqueue(gen, change.path, () => this.apply(change)))
-          }
+          files.push(...page.changes)
+          if (this.keepsFolders) folders.push(...(page.folders ?? []))
           since = page.next
           if (page.complete) break
+        }
+        if (this.keepsFolders)
+          await this.folders(async () => {
+            for (const folder of folders
+              .filter((f) => !f.deleted)
+              .sort((a, b) => a.path.split('/').length - b.path.split('/').length))
+              await this.applyFolder(folder)
+          })
+        for (const change of files)
+          applied.push(this.enqueue(gen, change.path, () => this.apply(change)))
+        if (this.keepsFolders) {
+          await Promise.all(applied)
+          await this.folders(async () => {
+            for (const folder of folders
+              .filter((f) => f.deleted)
+              .sort((a, b) => b.path.split('/').length - a.path.split('/').length))
+              await this.applyFolder(folder)
+          })
         }
         this.cursor = since
         const entry = { target: since, done: false }
@@ -548,6 +593,7 @@ export class Sync {
    */
   private async flush(gen: number, paths: VaultPath[], rescan: boolean): Promise<void> {
     if (gen !== this.gen || this.link !== 'online') return
+    if (this.keepsFolders) await this.folders(() => this.pushFolders(false))
     let scan = rescan
     for (const path of paths) {
       if (await this.vault.readFile(disk(path))) this.enqueue(gen, path, () => this.push(path))
@@ -567,12 +613,110 @@ export class Sync {
     }
     const known = Object.entries(this.state.files).filter(([, file]) => file.hash !== null)
     const gone = known.filter(([path]) => !present.has(path)).map(([path]) => asVaultPath(path))
-    if (gone.length === 0) return
+    if (gone.length === 0) {
+      if (this.keepsFolders) await this.folders(() => this.pushFolders())
+      this.allowDeletions = false
+      return
+    }
     if (!this.allowDeletions && deletionNeedsConfirm(gone.length, known.length)) {
       return this.block(gone.length)
     }
+    await Promise.all(gone.map((path) => this.enqueue(gen, path, () => this.push(path, true))))
+    if (this.keepsFolders) await this.folders(() => this.pushFolders())
     this.allowDeletions = false
-    for (const path of gone) this.enqueue(gen, path, () => this.push(path, true))
+  }
+
+  private writeRemoteFile(
+    ...args: Parameters<SyncVault['writeFile']>
+  ): ReturnType<SyncVault['writeFile']> {
+    return this.vault.writeFile(args[0], args[1], args[2], args[3], this.keepsFolders)
+  }
+
+  private folders(op: () => Promise<void>): Promise<void> {
+    this.folderPending++
+    const gen = this.gen
+    const work = this.folderWork.then(async () => {
+      if (gen === this.gen && this.link === 'online') await op()
+    })
+    this.folderWork = work
+      .catch((error) => {
+        this.fail(gen, error)
+      })
+      .finally(() => {
+        this.folderPending--
+        this.emit()
+      })
+    return work
+  }
+
+  private async takeFolder(folder: FolderChange): Promise<void> {
+    if (folder.deleted) {
+      if (!(await this.vault.removeFolder!(disk(folder.path)))) {
+        // A concurrent child wins over removal of its parent. Never recursively remove content.
+        this.state.folders[folder.path] = folder
+        return
+      }
+    } else {
+      const now = Date.now()
+      await this.vault.setFolderTimes!(disk(folder.path), {
+        ctime: folder.ctime ?? now,
+        mtime: folder.mtime ?? now
+      })
+    }
+    this.state.folders[folder.path] = folder
+    this.changed()
+  }
+
+  private async applyFolder(folder: FolderChange): Promise<void> {
+    const known = this.state.folders[folder.path]
+    if (known && known.seq >= folder.seq) return
+    const local = await this.vault.readFolderTimes!(disk(folder.path))
+    if (local && (!known || known.deleted || !sameTimes(local, known))) {
+      // Keep a real local mutation before replacing disk stats with remote stats. The server
+      // merges concurrent times, while a causal edit can move mtime backwards with the clock.
+      const result = await this.remote.commitFolder!({
+        path: folder.path,
+        baseSeq: known?.seq ?? (0 as Seq),
+        deleted: false,
+        ...wire(local)
+      })
+      if (result.folder) await this.takeFolder(result.folder)
+      return
+    }
+    await this.takeFolder(folder)
+  }
+
+  private async pushFolders(includeDeletes = true): Promise<void> {
+    if (!this.keepsFolders || this.link !== 'online') return
+    const folders = await this.vault.listFolders!()
+    const present = new Set(folders.map((f) => f.path as string))
+    for (const local of folders) {
+      const path = asVaultPath(local.path)
+      const known = this.state.folders[path]
+      if (known && !known.deleted && sameTimes(known, local)) continue
+      const result = await this.remote.commitFolder!({
+        path,
+        baseSeq: known?.seq ?? (0 as Seq),
+        deleted: false,
+        ...wire(local)
+      })
+      if (result.folder) await this.takeFolder(result.folder)
+    }
+    if (!includeDeletes) return
+    const live = Object.values(this.state.folders).filter((f) => !f.deleted)
+    const gone = live
+      .filter((f) => !present.has(f.path))
+      .sort((a, b) => b.path.split('/').length - a.path.split('/').length)
+    if (deletionNeedsConfirm(gone.length, live.length) && !this.allowDeletions)
+      return this.block(gone.length)
+    for (const known of gone) {
+      const result = await this.remote.commitFolder!({
+        path: known.path,
+        baseSeq: known.seq,
+        deleted: true
+      })
+      if (result.folder) await this.takeFolder(result.folder)
+    }
   }
 
   /** Whether a file on disk needs a push: other bytes than the state table's, or times to give. */
@@ -640,11 +784,16 @@ export class Sync {
     if (seen) return this.record(path, known.hash, known.seq, remote)
     if (local !== (known?.hash ?? null)) return this.merge(path, remote)
     if (change.deleted) {
-      const trashed = await this.vault.trash(disk(path), this.trashFile, diskHash(local!))
+      const trashed = await this.vault.trash(
+        disk(path),
+        this.trashFile,
+        diskHash(local!),
+        this.keepsFolders
+      )
       return trashed ? this.record(path, null, change.seq) : this.merge(path, remote)
     }
     const theirs = await this.download(change.hash)
-    const written = await this.vault.writeFile(
+    const written = await this.writeRemoteFile(
       disk(path),
       theirs,
       local && diskHash(local),
@@ -672,7 +821,7 @@ export class Sync {
       times = nextTimes(server, mine)
     }
     const set = timesToSet(times, file.times)
-    if (set) await this.vault.writeFile(disk(path), file.bytes, diskHash(server.hash), set)
+    if (set) await this.writeRemoteFile(disk(path), file.bytes, diskHash(server.hash), set)
     this.record(path, server.hash, seq, times)
   }
 
@@ -696,7 +845,7 @@ export class Sync {
     }
     if (file === null) {
       const theirs = await this.download(remote.hash!)
-      const written = await this.vault.writeFile(disk(path), theirs, null, timesOfDownload(remote))
+      const written = await this.writeRemoteFile(disk(path), theirs, null, timesOfDownload(remote))
       // Not written: a file appeared here meanwhile, and its own event brings it back.
       if (written.ok) this.record(path, remote.hash, remote.seq, remote)
       return
@@ -710,7 +859,7 @@ export class Sync {
       if (!merged.equals(bytes)) {
         // A merge is a new edit: its 修改时间 is now. The 创建时间 may still be the remote's earlier one.
         const times = remote.ctime === null ? undefined : { ctime: remote.ctime, mtime: Date.now() }
-        const written = await this.vault.writeFile(disk(path), merged, diskHash(local!), times)
+        const written = await this.writeRemoteFile(disk(path), merged, diskHash(local!), times)
         if (!written.ok) return
       }
     }
@@ -748,10 +897,10 @@ export class Sync {
     for (let n = 1; !copy && n <= 100; n++) {
       const name = conflictPath(path, this.config.deviceName, date, n)
       if (this.state.files[name]?.hash) continue
-      if ((await this.vault.writeFile(disk(name), local, null)).ok) copy = name
+      if ((await this.writeRemoteFile(disk(name), local, null)).ok) copy = name
     }
     if (!copy) throw new Error('找不到空的冲突文件名')
-    const written = await this.vault.writeFile(
+    const written = await this.writeRemoteFile(
       disk(path),
       theirs,
       diskHash(sha256(local)),

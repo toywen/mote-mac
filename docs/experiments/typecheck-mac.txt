@@ -1,0 +1,11 @@
+
+> mote@1.0.21 typecheck
+> npm run typecheck:node && npm run typecheck:web
+
+
+> mote@1.0.21 typecheck:node
+> tsc --noEmit -p tsconfig.node.json --composite false
+
+
+> mote@1.0.21 typecheck:web
+> tsc --noEmit -p tsconfig.web.json --composite false

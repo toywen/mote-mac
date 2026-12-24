@@ -22,6 +22,7 @@ import {
 import { parseVaultPath, type VaultInfo, type VaultPath } from '../../core/ipc'
 import { isHtmlPath, isImagePath, isPdfPath } from '../../core/fileUrl'
 import { buildTree, type SortOrder, type TreeNode } from './tree'
+import { FileTimes } from './FileTimes'
 import { MenuLayer } from './MenuLayer'
 import { workspace } from './workspace'
 import { createPortal } from 'react-dom'
@@ -348,24 +349,29 @@ export const FileTree = forwardRef<
     })
   }
 
+  const timedEntry = vault.entries.find((entry) => entry.path === (focused ?? selected))
+
   return (
     <>
-      <ul
-        ref={treeRef}
-        className="file-tree"
-        role="tree"
-        aria-label="文件树"
-        onContextMenu={(e) => {
-          if (e.target instanceof HTMLElement && e.target.closest('.tree-row')) {
-            return
-          }
-          e.preventDefault()
-          e.stopPropagation()
-          setContextMenu({ x: e.clientX, y: e.clientY })
-        }}
-      >
-        {render(roots, 0)}
-      </ul>
+      <div className="file-tree-content">
+        <ul
+          ref={treeRef}
+          className="file-tree"
+          role="tree"
+          aria-label="文件树"
+          onContextMenu={(e) => {
+            if (e.target instanceof HTMLElement && e.target.closest('.tree-row')) {
+              return
+            }
+            e.preventDefault()
+            e.stopPropagation()
+            setContextMenu({ x: e.clientX, y: e.clientY })
+          }}
+        >
+          {render(roots, 0)}
+        </ul>
+        {timedEntry && <FileTimes entry={timedEntry} />}
+      </div>
 
       {contextMenu && (
         <MenuLayer onClose={closeContextMenu}>

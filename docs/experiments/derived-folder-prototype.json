@@ -1,0 +1,48 @@
+{
+  "snapshots": [
+    {
+      "stage": "add",
+      "derivedA": 1600000000000,
+      "derivedB": 1600000000000,
+      "rawA": 1798118343143,
+      "rawB": 1798118343144,
+      "secondRoundCommits": 0
+    },
+    {
+      "stage": "add newest",
+      "derivedA": 1700000000000,
+      "derivedB": 1700000000000,
+      "rawA": 1798118343145,
+      "rawB": 1798118343149,
+      "secondRoundCommits": 0
+    },
+    {
+      "stage": "rename",
+      "derivedA": 1700000000000,
+      "derivedB": 1700000000000,
+      "rawA": 1798118343149,
+      "rawB": 1798118343150,
+      "secondRoundCommits": 0
+    },
+    {
+      "stage": "delete newest",
+      "derivedA": 1600000000000,
+      "derivedB": 1600000000000,
+      "rawA": 1798118343150,
+      "rawB": 1798118343150,
+      "secondRoundCommits": 0
+    },
+    {
+      "stage": "empty",
+      "derivedA": 1500000000000,
+      "derivedB": 1500000000000,
+      "rawA": 1798118343151,
+      "rawB": 1798118343151,
+      "secondRoundCommits": 0
+    }
+  ],
+  "commits": 6,
+  "rawTimesRecordBytes": 61,
+  "creationOnlyRecordBytes": 39,
+  "meaning": "derived converges, but differs from filesystem mtime and can go backwards after delete; creation only uses the same derived updated"
+}

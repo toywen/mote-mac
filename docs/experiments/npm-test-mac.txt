@@ -1,0 +1,26 @@
+
+> mote@1.0.21 test
+> vitest run && node tools/compare-links.mjs tests/fixtures/vaults/links && node tools/check-docs.mjs
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.1 /Users/wenli/codes/mote-mac
+
+(node:87124) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ Test Files  35 passed (35)
+      Tests  323 passed | 1 expected fail | 4 skipped (328)
+   Start at  21:44:18
+   Duration  19.46s (tests 95%, import 3%, environment 2%, transform 1%)
+
+== links
+files: same
+links: total 57, agree 57, mismatches 0, mote total 57
+backlinks: total 52, mismatches 0
+subpaths: total 31, agree 31, mismatches 0
+== summary
+links: total 57, agree 57, mismatches 0, backlinks 52, backlink mismatches 0, subpaths 31, subpath mismatches 0
+check-docs: 77 feature rows and 33 module rows ok

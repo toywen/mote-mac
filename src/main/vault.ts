@@ -46,6 +46,7 @@ import {
   ensureFolder,
   locate,
   move,
+  removeEmptyFolder,
   openExisting,
   overwrite,
   setTimes,
@@ -479,7 +480,12 @@ export class Vault {
       sub = sub ? `${sub}/${part}` : part
       if (sub.startsWith('.')) continue
       const path = parseVaultPath(sub)
-      if (!this.entries.has(path)) this.entries.set(path, { path, kind: 'folder' })
+      if (!this.entries.has(path))
+        this.entries.set(path, {
+          path,
+          kind: 'folder',
+          ...timesOf(await lstat(join(this.dir, path)))
+        })
     }
   }
 
@@ -592,7 +598,8 @@ export class Vault {
   trash(
     path: VaultPath,
     moveToTrash: (full: InVault) => Promise<void>,
-    baseHash?: ContentHash
+    baseHash?: ContentHash,
+    preserveFolderTimes = false
   ): Promise<boolean> {
     return this.run(async () => {
       const clean = parseVaultPath(path)
@@ -600,7 +607,12 @@ export class Vault {
         const bytes = await this.readFile(clean)
         if (!bytes || hash(bytes) !== baseHash) return false
       }
-      await moveToTrash(await locate(this.dir, clean))
+      const parents = preserveFolderTimes ? await this.parentTimes(clean) : []
+      try {
+        await moveToTrash(await locate(this.dir, clean))
+      } finally {
+        await this.restoreParents(parents)
+      }
       const entry = this.entries.get(clean)
       if (!entry) return true
       const removed: VaultPath[] = []
@@ -798,6 +810,105 @@ export class Vault {
     })
   }
 
+  /** Fresh directory stats, without statting or reading file contents. */
+  listFolders(): Promise<(VaultEntry & { kind: 'folder' })[]> {
+    return this.run(
+      async () =>
+        [...(await scanVault(this.dir, true)).values()] as (VaultEntry & { kind: 'folder' })[]
+    )
+  }
+
+  readFolderTimes(path: VaultPath): Promise<FileTimes | null> {
+    return this.run(() => this.folderTimesAt(path))
+  }
+
+  private async folderTimesAt(path: VaultPath): Promise<FileTimes | null> {
+    try {
+      const full = await locate(this.dir, path)
+      const stats = await lstat(full)
+      return stats.isDirectory() ? timesOf(stats) : null
+    } catch (error) {
+      if (missing(error)) return null
+      throw error
+    }
+  }
+
+  setFolderTimes(path: VaultPath, times: FileTimes): Promise<FileTimes> {
+    return this.run(async () => {
+      const parents = await this.parentTimes(path)
+      try {
+        await this.folder(path)
+        const file = await openExisting(await locate(this.dir, path), 'read')
+        try {
+          const stats = await file.stat()
+          if (!stats.isDirectory()) throw new Error('不是文件夹')
+          const before = timesOf(stats)
+          if (before.ctime !== times.ctime || before.mtime !== times.mtime)
+            await setTimes(file, times)
+          const actual = timesOf(await file.stat())
+          this.entries.set(path, { path, kind: 'folder', ...actual })
+          this.pushTimesLater()
+          return actual
+        } finally {
+          await file.close()
+        }
+      } finally {
+        await this.restoreParents(parents)
+      }
+    })
+  }
+
+  removeFolder(path: VaultPath): Promise<boolean> {
+    return this.run(async () => {
+      const parents = await this.parentTimes(path)
+      try {
+        const exists = await this.folderTimesAt(path)
+        const removed = !exists || (await removeEmptyFolder(await locate(this.dir, path)))
+        if (removed) {
+          this.entries.delete(path)
+          this.notify({
+            dir: this.dir,
+            entries: [...this.entries.values()],
+            changed: [],
+            removed: [path]
+          })
+        }
+        return removed
+      } finally {
+        await this.restoreParents(parents)
+      }
+    })
+  }
+
+  private async parentTimes(path: string): Promise<{ path: VaultPath; times: FileTimes }[]> {
+    const result: { path: VaultPath; times: FileTimes }[] = []
+    for (
+      let parent = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+      parent;
+      parent = parent.slice(0, Math.max(0, parent.lastIndexOf('/')))
+    ) {
+      if (parent === '.mote') break
+      const clean = parseVaultPath(parent)
+      const times = await this.folderTimesAt(clean)
+      if (times) result.push({ path: clean, times })
+    }
+    return result
+  }
+
+  private async restoreParents(parents: { path: VaultPath; times: FileTimes }[]): Promise<void> {
+    for (const { path, times } of parents) {
+      const file = await openExisting(await locate(this.dir, path), 'read')
+      try {
+        const actual = timesOf(await file.stat())
+        if (actual.ctime !== times.ctime || actual.mtime !== times.mtime)
+          await setTimes(file, times)
+        this.entries.set(path, { path, kind: 'folder', ...timesOf(await file.stat()) })
+      } finally {
+        await file.close()
+      }
+    }
+  }
+
   /** Every file of the vault, hashed now. Reads every byte, so a large attachment makes it slow. */
   async listFiles(): Promise<VaultFile[]> {
     const paths = [...(await this.scan()).values()]
@@ -850,12 +961,14 @@ export class Vault {
     path: VaultPath,
     bytes: Buffer,
     baseHash: ContentHash | null,
-    times?: FileTimes
+    times?: FileTimes,
+    preserveFolderTimes = false
   ): Promise<FileWriteResult> {
     return this.run(async (): Promise<FileWriteResult> => {
       const clean = parseVaultPath(path)
       if (this.closed) throw new Error('笔记库已切换')
       const same = baseHash !== null && hash(bytes) === baseHash
+      const parents = preserveFolderTimes ? await this.parentTimes(clean) : []
       try {
         if (baseHash === null) {
           await this.folder(clean.slice(0, Math.max(clean.lastIndexOf('/'), 0)))
@@ -871,6 +984,8 @@ export class Vault {
           return { ok: false, disk: now && hash(now) }
         }
         throw error
+      } finally {
+        await this.restoreParents(parents)
       }
       const note = kind(clean) === 'note'
       if (same) {

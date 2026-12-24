@@ -1,0 +1,498 @@
+[
+  {
+    "stage": "add",
+    "path": "folder",
+    "birth": 1798119880155,
+    "accessed": 1798119880157,
+    "inodeChange": 1798119881705.2537,
+    "stat": "1798119880 1798119880 1798119880 1798119881",
+    "modified": 1798119880157,
+    "server": {
+      "changes": [
+        {
+          "path": "folder/note.md",
+          "seq": 2,
+          "deleted": false,
+          "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0,
+          "ctime": 1798119880157,
+          "mtime": 1798119880157
+        }
+      ],
+      "folders": [
+        {
+          "path": "folder",
+          "seq": 1,
+          "deleted": false,
+          "ctime": 1798119880155,
+          "mtime": 1798119880157
+        }
+      ],
+      "next": 2,
+      "complete": true
+    }
+  },
+  {
+    "stage": "add",
+    "path": "folder/note.md",
+    "birth": 1798119880157,
+    "accessed": 1798119880157,
+    "inodeChange": 1798119881704.9197,
+    "stat": "1798119880 1798119880 1798119880 1798119881",
+    "modified": 1798119880157,
+    "server": {
+      "changes": [
+        {
+          "path": "folder/note.md",
+          "seq": 2,
+          "deleted": false,
+          "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0,
+          "ctime": 1798119880157,
+          "mtime": 1798119880157
+        }
+      ],
+      "folders": [
+        {
+          "path": "folder",
+          "seq": 1,
+          "deleted": false,
+          "ctime": 1798119880155,
+          "mtime": 1798119880157
+        }
+      ],
+      "next": 2,
+      "complete": true
+    }
+  },
+  {
+    "stage": "edit",
+    "path": "folder",
+    "birth": 1798119880155,
+    "accessed": 1798119880157,
+    "inodeChange": 1798119881705.2537,
+    "stat": "1798119880 1798119880 1798119880 1798119881",
+    "modified": 1798119880157,
+    "server": {
+      "changes": [
+        {
+          "path": "folder/note.md",
+          "seq": 2,
+          "deleted": false,
+          "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0,
+          "ctime": 1798119880157,
+          "mtime": 1798119880157
+        }
+      ],
+      "folders": [
+        {
+          "path": "folder",
+          "seq": 1,
+          "deleted": false,
+          "ctime": 1798119880155,
+          "mtime": 1798119880157
+        }
+      ],
+      "next": 2,
+      "complete": true
+    }
+  },
+  {
+    "stage": "edit",
+    "path": "folder/note.md",
+    "birth": 1798119880157,
+    "accessed": 1798119884066,
+    "inodeChange": 1798119885616.098,
+    "stat": "1798119880 1798119884 1798119884 1798119885",
+    "modified": 1798119884066,
+    "server": {
+      "changes": [
+        {
+          "path": "folder/note.md",
+          "seq": 3,
+          "deleted": false,
+          "hash": "b348ed8c3dfbb87f42fcdc93633cc3915a3b70ce523d7f033272557775f5cdf9",
+          "size": 5,
+          "ctime": 1798119880157,
+          "mtime": 1798119884066
+        }
+      ],
+      "folders": [
+        {
+          "path": "folder",
+          "seq": 1,
+          "deleted": false,
+          "ctime": 1798119880155,
+          "mtime": 1798119880157
+        }
+      ],
+      "next": 3,
+      "complete": true
+    }
+  },
+  {
+    "stage": "modified before birth",
+    "path": "folder",
+    "birth": 1600000000123,
+    "accessed": 1400000000456,
+    "inodeChange": 1798119889807.4568,
+    "stat": "1600000000 1400000000 1400000000 1798119889",
+    "modified": 1400000000456,
+    "server": {
+      "changes": [
+        {
+          "path": "folder/note.md",
+          "seq": 5,
+          "deleted": false,
+          "hash": "b348ed8c3dfbb87f42fcdc93633cc3915a3b70ce523d7f033272557775f5cdf9",
+          "size": 5,
+          "ctime": 1600000000123,
+          "mtime": 1400000000456
+        }
+      ],
+      "folders": [
+        {
+          "path": "folder",
+          "seq": 4,
+          "deleted": false,
+          "ctime": 1600000000123,
+          "mtime": 1400000000456
+        }
+      ],
+      "next": 5,
+      "complete": true
+    }
+  },
+  {
+    "stage": "modified before birth",
+    "path": "folder/note.md",
+    "birth": 1600000000123,
+    "accessed": 1400000000456,
+    "inodeChange": 1798119889844.809,
+    "stat": "1600000000 1400000000 1400000000 1798119889",
+    "modified": 1400000000456,
+    "server": {
+      "changes": [
+        {
+          "path": "folder/note.md",
+          "seq": 5,
+          "deleted": false,
+          "hash": "b348ed8c3dfbb87f42fcdc93633cc3915a3b70ce523d7f033272557775f5cdf9",
+          "size": 5,
+          "ctime": 1600000000123,
+          "mtime": 1400000000456
+        }
+      ],
+      "folders": [
+        {
+          "path": "folder",
+          "seq": 4,
+          "deleted": false,
+          "ctime": 1600000000123,
+          "mtime": 1400000000456
+        }
+      ],
+      "next": 5,
+      "complete": true
+    }
+  },
+  {
+    "stage": "rename",
+    "path": "renamed",
+    "birth": 1600000000123,
+    "accessed": 1798119892063,
+    "inodeChange": 1798119893696.0393,
+    "stat": "1600000000 1798119892 1798119892 1798119893",
+    "modified": 1798119892063,
+    "server": {
+      "changes": [
+        {
+          "path": "renamed/new.md",
+          "seq": 7,
+          "deleted": false,
+          "hash": "b348ed8c3dfbb87f42fcdc93633cc3915a3b70ce523d7f033272557775f5cdf9",
+          "size": 5,
+          "ctime": 1600000000123,
+          "mtime": 1400000000456
+        },
+        {
+          "path": "folder/note.md",
+          "seq": 8,
+          "deleted": true,
+          "hash": null,
+          "size": 0
+        }
+      ],
+      "folders": [
+        {
+          "path": "renamed",
+          "seq": 6,
+          "deleted": false,
+          "ctime": 1600000000123,
+          "mtime": 1798119892063
+        },
+        {
+          "path": "folder",
+          "seq": 9,
+          "deleted": true
+        }
+      ],
+      "next": 9,
+      "complete": true
+    }
+  },
+  {
+    "stage": "rename",
+    "path": "renamed/new.md",
+    "birth": 1600000000123,
+    "accessed": 1400000000456,
+    "inodeChange": 1798119893694.7236,
+    "stat": "1600000000 1400000000 1400000000 1798119893",
+    "modified": 1400000000456,
+    "server": {
+      "changes": [
+        {
+          "path": "renamed/new.md",
+          "seq": 7,
+          "deleted": false,
+          "hash": "b348ed8c3dfbb87f42fcdc93633cc3915a3b70ce523d7f033272557775f5cdf9",
+          "size": 5,
+          "ctime": 1600000000123,
+          "mtime": 1400000000456
+        },
+        {
+          "path": "folder/note.md",
+          "seq": 8,
+          "deleted": true,
+          "hash": null,
+          "size": 0
+        }
+      ],
+      "folders": [
+        {
+          "path": "renamed",
+          "seq": 6,
+          "deleted": false,
+          "ctime": 1600000000123,
+          "mtime": 1798119892063
+        },
+        {
+          "path": "folder",
+          "seq": 9,
+          "deleted": true
+        }
+      ],
+      "next": 9,
+      "complete": true
+    }
+  },
+  {
+    "stage": "delete child",
+    "path": "renamed",
+    "birth": 1600000000123,
+    "accessed": 1798119897807,
+    "inodeChange": 1798119899353.3276,
+    "stat": "1600000000 1798119897 1798119897 1798119899",
+    "modified": 1798119897807,
+    "server": {
+      "changes": [
+        {
+          "path": "renamed/new.md",
+          "seq": 7,
+          "deleted": false,
+          "hash": "b348ed8c3dfbb87f42fcdc93633cc3915a3b70ce523d7f033272557775f5cdf9",
+          "size": 5,
+          "ctime": 1600000000123,
+          "mtime": 1400000000456
+        },
+        {
+          "path": "folder/note.md",
+          "seq": 8,
+          "deleted": true,
+          "hash": null,
+          "size": 0
+        },
+        {
+          "path": "renamed/remove.md",
+          "seq": 13,
+          "deleted": true,
+          "hash": null,
+          "size": 0
+        }
+      ],
+      "folders": [
+        {
+          "path": "folder",
+          "seq": 9,
+          "deleted": true
+        },
+        {
+          "path": "renamed",
+          "seq": 12,
+          "deleted": false,
+          "ctime": 1600000000123,
+          "mtime": 1798119897807
+        }
+      ],
+      "next": 13,
+      "complete": true
+    }
+  },
+  {
+    "stage": "delete child",
+    "path": "renamed/new.md",
+    "birth": 1600000000123,
+    "accessed": 1798119895262.6226,
+    "inodeChange": 1798119893694.7236,
+    "stat": "1600000000 1400000000 1798119895 1798119893",
+    "modified": 1400000000456,
+    "server": {
+      "changes": [
+        {
+          "path": "renamed/new.md",
+          "seq": 7,
+          "deleted": false,
+          "hash": "b348ed8c3dfbb87f42fcdc93633cc3915a3b70ce523d7f033272557775f5cdf9",
+          "size": 5,
+          "ctime": 1600000000123,
+          "mtime": 1400000000456
+        },
+        {
+          "path": "folder/note.md",
+          "seq": 8,
+          "deleted": true,
+          "hash": null,
+          "size": 0
+        },
+        {
+          "path": "renamed/remove.md",
+          "seq": 13,
+          "deleted": true,
+          "hash": null,
+          "size": 0
+        }
+      ],
+      "folders": [
+        {
+          "path": "folder",
+          "seq": 9,
+          "deleted": true
+        },
+        {
+          "path": "renamed",
+          "seq": 12,
+          "deleted": false,
+          "ctime": 1600000000123,
+          "mtime": 1798119897807
+        }
+      ],
+      "next": 13,
+      "complete": true
+    }
+  },
+  {
+    "stage": "server restart",
+    "path": "renamed",
+    "birth": 1600000000123,
+    "accessed": 1798119897807,
+    "inodeChange": 1798119899353.3276,
+    "stat": "1600000000 1798119897 1798119897 1798119899",
+    "modified": 1798119897807,
+    "server": {
+      "changes": [
+        {
+          "path": "renamed/new.md",
+          "seq": 7,
+          "deleted": false,
+          "hash": "b348ed8c3dfbb87f42fcdc93633cc3915a3b70ce523d7f033272557775f5cdf9",
+          "size": 5,
+          "ctime": 1600000000123,
+          "mtime": 1400000000456
+        },
+        {
+          "path": "folder/note.md",
+          "seq": 8,
+          "deleted": true,
+          "hash": null,
+          "size": 0
+        },
+        {
+          "path": "renamed/remove.md",
+          "seq": 13,
+          "deleted": true,
+          "hash": null,
+          "size": 0
+        }
+      ],
+      "folders": [
+        {
+          "path": "folder",
+          "seq": 9,
+          "deleted": true
+        },
+        {
+          "path": "renamed",
+          "seq": 12,
+          "deleted": false,
+          "ctime": 1600000000123,
+          "mtime": 1798119897807
+        }
+      ],
+      "next": 13,
+      "complete": true
+    }
+  },
+  {
+    "stage": "server restart",
+    "path": "renamed/new.md",
+    "birth": 1600000000123,
+    "accessed": 1798119895262.6226,
+    "inodeChange": 1798119893694.7236,
+    "stat": "1600000000 1400000000 1798119895 1798119893",
+    "modified": 1400000000456,
+    "server": {
+      "changes": [
+        {
+          "path": "renamed/new.md",
+          "seq": 7,
+          "deleted": false,
+          "hash": "b348ed8c3dfbb87f42fcdc93633cc3915a3b70ce523d7f033272557775f5cdf9",
+          "size": 5,
+          "ctime": 1600000000123,
+          "mtime": 1400000000456
+        },
+        {
+          "path": "folder/note.md",
+          "seq": 8,
+          "deleted": true,
+          "hash": null,
+          "size": 0
+        },
+        {
+          "path": "renamed/remove.md",
+          "seq": 13,
+          "deleted": true,
+          "hash": null,
+          "size": 0
+        }
+      ],
+      "folders": [
+        {
+          "path": "folder",
+          "seq": 9,
+          "deleted": true
+        },
+        {
+          "path": "renamed",
+          "seq": 12,
+          "deleted": false,
+          "ctime": 1600000000123,
+          "mtime": 1798119897807
+        }
+      ],
+      "next": 13,
+      "complete": true
+    }
+  }
+]

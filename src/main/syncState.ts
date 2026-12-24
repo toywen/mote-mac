@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { ContentHash, Seq, Times } from 'mote-sync-protocol'
+import type { ContentHash, Seq, Times, FolderChange } from 'mote-sync-protocol'
 
 /**
  * One file as this device last synced it: the bytes it had (null once deleted), the vault seq
@@ -8,8 +8,8 @@ import type { ContentHash, Seq, Times } from 'mote-sync-protocol'
  */
 export type FileState = { hash: ContentHash | null; seq: Seq } & Times
 
-/** Version 2 added the times to each file. */
-const VERSION = 2
+/** Version 3 adds folders and replays the shared feed without discarding file times. */
+const VERSION = 3
 
 /**
  * The sync state table of one vault. `seq` is the cursor for `GET changes?since=`: every change
@@ -20,10 +20,12 @@ export type SyncState = {
   serverUrl: string
   seq: Seq
   files: Record<string, FileState>
+  folders: Record<string, FolderChange>
+  folderTimes?: true
 }
 
 export function emptyState(serverUrl: string): SyncState {
-  return { version: VERSION, serverUrl, seq: 0 as Seq, files: {} }
+  return { version: VERSION, serverUrl, seq: 0 as Seq, files: {}, folders: {} }
 }
 
 export function stateFile(stateDir: string, vaultId: string): string {
@@ -38,7 +40,7 @@ export async function loadState(file: string, serverUrl: string): Promise<SyncSt
   } catch {
     return emptyState(serverUrl)
   }
-  const state = value as Partial<SyncState> | null
+  const state = value as (Partial<Omit<SyncState, 'version'>> & { version?: number }) | null
   if (
     !state ||
     state.serverUrl !== serverUrl ||
@@ -49,15 +51,23 @@ export async function loadState(file: string, serverUrl: string): Promise<SyncSt
     return emptyState(serverUrl)
   }
   if (state.version === VERSION) {
-    return { version: VERSION, serverUrl, seq: state.seq as Seq, files: state.files }
+    return {
+      version: VERSION,
+      serverUrl,
+      seq: state.seq as Seq,
+      files: state.files,
+      folders: state.folders ?? {},
+      ...(state.folderTimes ? { folderTimes: true as const } : {})
+    }
   }
   // A table from before times keeps its files but pulls every change again, so each file learns
   // the times the service keeps.
   const files: Record<string, FileState> = {}
   for (const [path, file] of Object.entries(state.files)) {
-    files[path] = { hash: file.hash, seq: file.seq, ctime: null, mtime: null }
+    files[path] =
+      state.version === 2 ? file : { hash: file.hash, seq: file.seq, ctime: null, mtime: null }
   }
-  return { version: VERSION, serverUrl, seq: 0 as Seq, files }
+  return { version: VERSION, serverUrl, seq: 0 as Seq, files, folders: {} }
 }
 
 /** Writes a temporary file and renames it over the table, so a crash leaves the old table or the new one. */

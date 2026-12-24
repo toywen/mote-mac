@@ -29,7 +29,7 @@
     "@electron-toolkit/utils": "^4.0.0",
     "@lezer/common": "^1.5.5",
     "@lezer/markdown": "^1.8.1",
-    "mote-sync-protocol": "file:vendor/mote-sync-protocol-0.3.0.tgz",
+    "mote-sync-protocol": "file:vendor/mote-sync-protocol-0.4.0.tgz",
     "ws": "^8.23.0",
     "yaml": "^2.9.1"
   },

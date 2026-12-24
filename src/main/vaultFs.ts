@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { constants, type Stats } from 'node:fs'
-import { lstat, mkdir, open, realpath, rename, type FileHandle } from 'node:fs/promises'
+import { lstat, mkdir, open, realpath, rename, rmdir, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseVaultPath, type FileTimes } from '../core/ipc.ts'
 
@@ -144,4 +144,16 @@ export async function createVaultFolder(
     await createFile(welcomeFile, Buffer.from(WELCOME_NOTE, 'utf8'))
   }
   return targetReal
+}
+
+export async function removeEmptyFolder(full: InVault): Promise<boolean> {
+  try {
+    await rmdir(full)
+    return true
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT') return true
+    if (code === 'ENOTEMPTY' || code === 'EEXIST') return false
+    throw error
+  }
 }

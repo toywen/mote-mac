@@ -1,0 +1,229 @@
+{
+  "root": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk",
+  "platform": "darwin",
+  "volume": [
+    "/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)"
+  ],
+  "rows": [
+    {
+      "operation": "create",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/note.md",
+      "stat": "1798119042 1798119042 1798119042 1798119042",
+      "birth": 1798119042834.8152,
+      "modified": 1798119042834.8613,
+      "accessed": 1798119042834.8152,
+      "inodeChange": 1798119042834.8613
+    },
+    {
+      "operation": "create",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/folder",
+      "stat": "1798119042 1798119042 1798119042 1798119042",
+      "birth": 1798119042834.6355,
+      "modified": 1798119042834.9587,
+      "accessed": 1798119042834.6355,
+      "inodeChange": 1798119042834.9587
+    },
+    {
+      "operation": "in-place save existing child",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/note.md",
+      "stat": "1798119042 1798119043 1798119042 1798119043",
+      "birth": 1798119042834.8152,
+      "modified": 1798119043942.2954,
+      "accessed": 1798119042834.8152,
+      "inodeChange": 1798119043942.2954
+    },
+    {
+      "operation": "in-place save existing child",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/folder",
+      "stat": "1798119042 1798119042 1798119042 1798119042",
+      "birth": 1798119042834.6355,
+      "modified": 1798119042834.9587,
+      "accessed": 1798119042834.6355,
+      "inodeChange": 1798119042834.9587
+    },
+    {
+      "operation": "rename",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/renamed.md",
+      "stat": "1798119042 1798119043 1798119042 1798119045",
+      "birth": 1798119042834.8152,
+      "modified": 1798119043942.2954,
+      "accessed": 1798119042834.8152,
+      "inodeChange": 1798119045057.0942
+    },
+    {
+      "operation": "rename",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/renamed-folder",
+      "stat": "1798119042 1798119042 1798119042 1798119045",
+      "birth": 1798119042834.6355,
+      "modified": 1798119042834.9587,
+      "accessed": 1798119042834.6355,
+      "inodeChange": 1798119045057.26
+    },
+    {
+      "operation": "move same volume",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/destination/renamed.md",
+      "stat": "1798119042 1798119043 1798119042 1798119046",
+      "birth": 1798119042834.8152,
+      "modified": 1798119043942.2954,
+      "accessed": 1798119042834.8152,
+      "inodeChange": 1798119046165.2378
+    },
+    {
+      "operation": "move same volume",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/destination/renamed-folder",
+      "stat": "1798119042 1798119042 1798119042 1798119046",
+      "birth": 1798119042834.6355,
+      "modified": 1798119042834.9587,
+      "accessed": 1798119042834.6355,
+      "inodeChange": 1798119046165.4136
+    },
+    {
+      "operation": "cp / cp -R",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/copied-file.md",
+      "stat": "1798119047 1798119047 1798119047 1798119047",
+      "birth": 1798119047281.3308,
+      "modified": 1798119047281.4402,
+      "accessed": 1798119047281.3308,
+      "inodeChange": 1798119047281.535
+    },
+    {
+      "operation": "cp / cp -R",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/copy",
+      "stat": "1798119047 1798119047 1798119047 1798119047",
+      "birth": 1798119047283.6636,
+      "modified": 1798119047283.864,
+      "accessed": 1798119047283.6636,
+      "inodeChange": 1798119047284.0706
+    },
+    {
+      "operation": "unzip",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/unzip/copied-file.md",
+      "stat": "1798119047 1798119047 1798119047 1798119048",
+      "birth": 1798119047000,
+      "modified": 1798119047000,
+      "accessed": 1798119047000,
+      "inodeChange": 1798119048405.7314
+    },
+    {
+      "operation": "unzip",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/unzip/copy",
+      "stat": "1798119047 1798119047 1798119047 1798119048",
+      "birth": 1798119047000,
+      "modified": 1798119047000,
+      "accessed": 1798119047000,
+      "inodeChange": 1798119048405.769
+    },
+    {
+      "operation": "fs.utimes birth then modified",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/destination/renamed.md",
+      "stat": "1551585906 1628413811 1628413811 1798119049",
+      "birth": 1551585906789,
+      "modified": 1628413811012,
+      "accessed": 1628413811012,
+      "inodeChange": 1798119049539.3906
+    },
+    {
+      "operation": "fs.utimes birth then modified",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/destination/renamed-folder",
+      "stat": "1551585906 1628413811 1628413811 1798119049",
+      "birth": 1551585906789,
+      "modified": 1628413811012,
+      "accessed": 1628413811012,
+      "inodeChange": 1798119049539.7944
+    },
+    {
+      "operation": "download writer only, before folder records",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/download/note.md",
+      "stat": "1551585906 1628413811 1628413811 1798119049",
+      "birth": 1551585906789,
+      "modified": 1628413811012,
+      "accessed": 1628413811012,
+      "inodeChange": 1798119049644.0342
+    },
+    {
+      "operation": "download writer only, before folder records",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/download",
+      "stat": "1798119049 1798119049 1798119049 1798119049",
+      "birth": 1798119049556.6086,
+      "modified": 1798119049643.3425,
+      "accessed": 1798119049556.6086,
+      "inodeChange": 1798119049643.3425
+    },
+    {
+      "operation": "parent-first",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/parent-first/child",
+      "stat": "1798119049 1798119049 1798119049 1798119049",
+      "birth": 1798119049648.6653,
+      "modified": 1798119049648.701,
+      "accessed": 1798119049648.6653,
+      "inodeChange": 1798119049648.701
+    },
+    {
+      "operation": "parent-first",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/parent-first",
+      "stat": "1551585906 1798119049 1628413811 1798119049",
+      "birth": 1551585906789,
+      "modified": 1798119049648.6672,
+      "accessed": 1628413811012,
+      "inodeChange": 1798119049648.6672
+    },
+    {
+      "operation": "parent-last",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/parent-last/child",
+      "stat": "1798119049 1798119049 1798119049 1798119049",
+      "birth": 1798119049652.1448,
+      "modified": 1798119049652.1772,
+      "accessed": 1798119049652.1448,
+      "inodeChange": 1798119049652.1772
+    },
+    {
+      "operation": "parent-last",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/parent-last",
+      "stat": "1551585906 1628413811 1628413811 1798119049",
+      "birth": 1551585906789,
+      "modified": 1628413811012,
+      "accessed": 1628413811012,
+      "inodeChange": 1798119049652.2627
+    },
+    {
+      "operation": "native restore when modified precedes birth",
+      "kind": "file",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/independent-times.md",
+      "stat": "1628413811 1551585906 1551585906 1798119049",
+      "birth": 1628413811012,
+      "modified": 1551585906789,
+      "accessed": 1551585906789,
+      "inodeChange": 1798119049740.699
+    },
+    {
+      "operation": "native restore when modified precedes birth",
+      "kind": "folder",
+      "path": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-times-s9Kqrk/independent-times",
+      "stat": "1628413811 1551585906 1551585906 1798119049",
+      "birth": 1628413811012,
+      "modified": 1551585906789,
+      "accessed": 1551585906789,
+      "inodeChange": 1798119049786.6836
+    }
+  ]
+}

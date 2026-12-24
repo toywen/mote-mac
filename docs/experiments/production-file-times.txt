@@ -1,0 +1,12 @@
+2026-12-24, read-only checks from this Mac.
+GET http://8.154.28.245:8443/v1/health -> {"ok":true,"version":"0.3.0"}
+Running podman image ID: 958ccc992be6c5b76bee73700bcd3ba2461f2a8183a68476d2cd3fe7a12593a4
+Workbench inspected the running container, not the checkout:
+/app/server/dist/server.js: fileTimes: true in GET /v1/vaults
+/app/server/dist/db.js: FILE_COLUMNS contains ctime INTEGER and mtime INTEGER
+/app/server/dist/sync.js: SELECT includes ctime and mtime
+/app/server/dist/sync.js: commit calls nextTimes(live, item)
+/app/server/dist/sync.js: INSERT/UPDATE files persists times.ctime and times.mtime
+Therefore production is on the file-times implementation (introduced in 0.2.0).
+No production deployment was performed. Folder times require the new 0.4.0 service.
+An additional aggregate DB query was rejected by automatic approval review because record counts may be sensitive. No counts were exported.

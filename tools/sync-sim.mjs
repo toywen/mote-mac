@@ -148,13 +148,33 @@ const serverUrl = `https://127.0.0.1:${port}`
 
 /** Counts uploads and commits, and can hold an upload back to stand in for a slow link. */
 function counting(remote, counts = { puts: 0, putBytes: 0, putsInFlight: 0, commits: 0 }) {
+  counts.folderCommits ??= 0
+  counts.requests ??= 0
+  counts.folderPayloadBytes ??= 0
   const hooks = { holdPutMs: 0, onPutStart: () => {} }
   return {
     counts,
     hooks,
     remote: {
       ...remote,
+      async changes(since) {
+        counts.requests++
+        return remote.changes(since)
+      },
+      async listVaults() {
+        counts.requests++
+        return remote.listVaults()
+      },
+      async commitFolder(item) {
+        counts.requests++
+        counts.folderCommits++
+        counts.folderPayloadBytes += Buffer.byteLength(JSON.stringify(item))
+        const result = await remote.commitFolder(item)
+        if (item.path === '并发文件夹') say(`  FOLDER_COMMIT ${JSON.stringify({ item, result })}`)
+        return result
+      },
       async commit(item) {
+        counts.requests++
         counts.commits++
         return remote.commit(item)
       },
@@ -611,6 +631,134 @@ timesScenario('同步-2（d）：两边同时改，合并后的修改时间是�
   check(a.ctime === born.ctime, '创建时间还是甲最初的')
 })
 
+timesScenario('文件夹时间：add edit rename delete restart，第二轮没有提交或请求循环', async () => {
+  let folder = '文件夹时间'
+  let path = `${folder}/a.md`
+  await A.vault.createFolder(undefined, folder)
+  await A.vault.createNote(path)
+  await edit(A, path, () => 'folder times evidence\n')
+  async function evidence(stage, live = true) {
+    await settled(A, B)
+    const remote = createRemote({ serverUrl, certPem, token: tokens.乙, vaultId })
+    const page = await remote.changes(0)
+    const records = [
+      page.folders?.find((f) => f.path === folder),
+      live && page.changes.find((f) => f.path === path)
+    ].filter(Boolean)
+    for (const record of records) {
+      const a = await timesOf(A, record.path),
+        b = await timesOf(B, record.path)
+      say(
+        `  ${stage} ${record.path} server=${showTimes(record)} A=${showTimes(a)} B=${showTimes(b)}`
+      )
+      check(sameTimes(a, record) && sameTimes(b, record), '两台设备 stat 等于服务端（毫秒）')
+    }
+    check(records.length === (live ? 2 : 1), '服务端同时保留文件夹和文件记录')
+  }
+  await evidence('add')
+  await edit(A, path, (text) => text + 'edit\n')
+  await evidence('edit')
+  await A.vault.renameOrMove(path, `${folder}/b.md`, false)
+  path = `${folder}/b.md`
+  await evidence('rename child')
+  await A.vault.renameOrMove(folder, '文件夹改名', false)
+  folder = '文件夹改名'
+  path = `${folder}/b.md`
+  await evidence('rename folder')
+  await A.vault.trash(path, (full) => rename(full, join(A.trash, 'times-deleted.md')))
+  await evidence('delete child', false)
+  check((await file(B, path)) === null, '乙也删除了子文件，空文件夹仍在')
+  await stopServer()
+  await startServer()
+  await evidence('server restart', false)
+  const count = () =>
+    A.counts.commits + B.counts.commits + A.counts.folderCommits + B.counts.folderCommits
+  const before = count()
+  const seq = (await createRemote({ serverUrl, certPem, token: tokens.甲, vaultId }).listVaults())
+    .vaults[0].seq
+  await A.sync.stop()
+  await B.sync.stop()
+  await startDevice(A)
+  await startDevice(B)
+  await settled(A, B)
+  check(count() === before, '第二轮文件和文件夹提交都是零')
+  const requests = A.counts.requests + B.counts.requests
+  await settled(A, B)
+  check(requests === A.counts.requests + B.counts.requests, '静止后不再请求，没有请求循环')
+  check(
+    seq ===
+      (await createRemote({ serverUrl, certPem, token: tokens.甲, vaultId }).listVaults()).vaults[0]
+        .seq,
+    '第二轮服务端 seq 不变'
+  )
+  say(
+    `  两设备文件夹提交请求=${A.counts.folderCommits + B.counts.folderCommits}，文件夹提交载荷=${A.counts.folderPayloadBytes + B.counts.folderPayloadBytes} bytes`
+  )
+  await A.vault.trash(folder, (full) => rename(full, join(A.trash, 'times-folder')))
+  await settled(A, B)
+  check(!(await lstat(join(B.dir, folder)).catch(() => null)), '删除空文件夹也同步到乙')
+})
+
+timesScenario(
+  '文件夹并发：离线 add delete rename 和时钟偏移，重连后收敛且第二轮零提交',
+  async () => {
+    const folder = '并发文件夹'
+    await A.vault.createFolder(undefined, folder)
+    await A.vault.createNote(`${folder}/delete.md`)
+    await A.vault.createNote(`${folder}/rename.md`)
+    await settled(A, B)
+    await A.sync.stop()
+    await B.sync.stop()
+    await A.vault.trash(`${folder}/delete.md`, (full) =>
+      rename(full, join(A.trash, 'concurrent-delete.md'))
+    )
+    await A.vault.renameOrMove(`${folder}/rename.md`, `${folder}/renamed.md`, false)
+    await B.vault.createNote(`${folder}/add.md`)
+    const base = await timesOf(A, folder)
+    const a = { ctime: base.ctime - 10_000, mtime: base.mtime + 86_400_000 }
+    const b = { ctime: base.ctime - 20_000, mtime: base.mtime + 172_800_000 }
+    await age(A.dir, folder, a)
+    await age(B.dir, folder, b)
+    say(
+      `  OFFLINE_FOLDER ${JSON.stringify({ a, b, statA: await timesOf(A, folder), statB: await timesOf(B, folder) })}`
+    )
+    await startDevice(B)
+    await startDevice(A)
+    await settled(A, B)
+    const remote = createRemote({ serverUrl, certPem, token: tokens.甲, vaultId })
+    const record = (await remote.changes(0)).folders.find((f) => f.path === folder)
+    const expected = { ctime: Math.min(a.ctime, b.ctime), mtime: Math.max(a.mtime, b.mtime) }
+    say(`  FINAL_FOLDER ${JSON.stringify({ record, expected })}`)
+    check(sameTimes(record, expected), '服务端保留较早创建时间、较晚并发修改时间')
+    check(
+      sameTimes(await timesOf(A, folder), expected) &&
+        sameTimes(await timesOf(B, folder), expected),
+      '并发操作后两设备 stat 与服务端一致'
+    )
+    for (const d of [A, B]) {
+      check((await file(d, `${folder}/delete.md`)) === null, '删除在两边生效')
+      check((await file(d, `${folder}/rename.md`)) === null, '旧名在两边消失')
+      check(
+        (await file(d, `${folder}/renamed.md`)) !== null &&
+          (await file(d, `${folder}/add.md`)) !== null,
+        '改名和新增在两边保留'
+      )
+    }
+    const before =
+      A.counts.commits + B.counts.commits + A.counts.folderCommits + B.counts.folderCommits
+    await A.sync.stop()
+    await B.sync.stop()
+    await startDevice(A)
+    await startDevice(B)
+    await settled(A, B)
+    check(
+      before ===
+        A.counts.commits + B.counts.commits + A.counts.folderCommits + B.counts.folderCommits,
+      '并发场景第二轮零提交'
+    )
+  }
+)
+
 scenario('清空甲的笔记库文件夹，同步停下，乙的文件都在', async () => {
   const before = hashVault(B.dir)
   const count = before.trim().split('\n').length
@@ -628,10 +776,14 @@ scenario('清空甲的笔记库文件夹，同步停下，乙的文件都在', a
 })
 
 let failed = null
+let passed = 0
 try {
   for (const { name, run } of scenarios) {
+    if (process.env.MOTE_SYNC_SCENARIO && !new RegExp(process.env.MOTE_SYNC_SCENARIO).test(name))
+      continue
     say(`\n== ${name}`)
     await run()
+    passed++
   }
 } catch (error) {
   failed = error
@@ -648,5 +800,5 @@ if (failed) {
   process.exit(1)
 }
 await rm(work, { recursive: true, force: true })
-console.log(`\nall ${scenarios.length} scenarios passed`)
+console.log(`\nall ${passed} scenarios passed`)
 process.exit(0)
