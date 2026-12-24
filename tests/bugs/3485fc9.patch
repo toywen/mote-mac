@@ -1,0 +1,19 @@
+--- a/src/main/vaultFs.ts
++++ b/src/main/vaultFs.ts
+@@ -47,15 +47,10 @@
+ // If mtime precedes birth, restore birth with Foundation on the inherited descriptor;
+ // the child receives no vault path and cannot follow a replaced path or symlink.
+ export async function setTimes(file: FileHandle, times: FileTimes): Promise<void> {
+-  const restore =
+-    process.platform === 'darwin' && times.mtime < times.ctime
+-      ? Math.min(times.ctime, Math.round((await file.stat()).birthtimeMs))
+-      : null
+   const ctime = new Date(times.ctime)
+   await file.utimes(ctime, ctime)
+-  const mtime = new Date(times.mtime)
++  const mtime = new Date(Math.max(times.mtime, times.ctime))
+   await file.utimes(mtime, mtime)
+-  if (restore !== null && restore > times.mtime) await restoreBirth(file, restore)
+ }
+ 
+ function restoreBirth(file: FileHandle, ms: number): Promise<void> {

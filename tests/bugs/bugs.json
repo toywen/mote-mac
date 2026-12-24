@@ -239,6 +239,12 @@
       "runner": "playwright",
       "test": "tests/e2e/preview.spec.ts",
       "bug": "Mermaid 图的每个节点带一圈灰色投影，暗色下是亮边"
+    },
+    {
+      "id": "3485fc9",
+      "runner": "vitest",
+      "test": "src/main/fileTimesPrecision.test.ts",
+      "bug": "修改时间早于创建时间时，同步把修改时间拉到创建时间；原始 APFS 时间不能保留"
     }
   ],
   "excluded": [

@@ -8,7 +8,7 @@ import { timesToSet } from './sync.ts'
 
 describe('file times with modified before birth', () => {
   it.skipIf(process.platform !== 'darwin')(
-    'preserves independent APFS birth and modified times for files and folders, idempotently',
+    '3485fc9: preserves independent APFS birth and modified times for files and folders, idempotently',
     async () => {
       const root = await mkdtemp(join(tmpdir(), 'mote-birth-property-'))
       let i = 0
