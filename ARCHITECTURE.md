@@ -79,7 +79,6 @@
 | `src/renderer/src/editor/noteView.ts` | `noteView()`：一篇笔记的每个视图都用的扩展，即语言、实时预览、点击链接和折行。主编辑器和嵌入都调用它。主编辑器再加编辑、保存和补全 |
 | `src/renderer/src/editor/mermaid.ts`、`mermaid.css` | Mermaid 图的渲染函数。占 `FencedCode` 的位置，不是 `mermaid` 的代码块交给 `code.ts`。Mermaid 库第一次画图时才加载。请求画图时读 `main.css` 的变量定颜色和字体，换配色或字体时重画。画好的图按代码和读到的值缓存 |
 | `src/renderer/src/editor/embeds.ts`、`embeds.css` | 笔记嵌入的渲染函数。占 `WikiEmbed` 的位置，图片、附件和找不到的目标交给 `images.ts`。被嵌入的笔记画在一个只读的嵌套视图里，最多套 3 层 |
-| `src/renderer/src/FileTimes.tsx` | 显示选中文件或文件夹的创建时间和修改时间，只读主进程推送的条目 |
 | `src/renderer/src/FileTree.tsx`、`tree.ts` | 文件树。`tree.ts` 的比较表定 6 种排序，文件夹在前，按名字从 A 到 Z |
 | `src/renderer/src/QuickOpen.tsx`、`quickOpenMatch.ts` | 快速打开窗口和照搬 Obsidian 的匹配打分 |
 | `src/renderer/src/HitList.tsx` | 按笔记分组列出命中位置，点一处打开笔记并选中。反向链接面板和搜索共用 |

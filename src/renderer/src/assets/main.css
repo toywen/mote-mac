@@ -1102,19 +1102,8 @@ svg.lucide {
   scroll-timeline: --tree-scroll block;
 }
 
-.file-tree-content {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
 .file-tree {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-.file-times {
-  flex: none;
+  min-height: 100%;
 }
 
 .file-tree,
@@ -2776,31 +2765,4 @@ svg.lucide {
   padding: 12px 18px;
   border-top: 1px solid var(--border);
   background: var(--sidebar);
-}
-
-.file-times {
-  padding: 10px 12px;
-  border-top: 1px solid var(--border);
-  font-size: 11px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.file-times-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-bottom: 6px;
-}
-.file-times dl,
-.file-times dd {
-  margin: 0;
-}
-.file-times dl > div {
-  margin-top: 4px;
-}
-.file-times dt {
-  margin-bottom: 2px;
-}
-.file-times time {
-  white-space: nowrap;
 }

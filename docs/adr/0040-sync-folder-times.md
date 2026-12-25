@@ -1,6 +1,6 @@
 # 0040 同步文件夹的文件系统时间
 
-- 状态：已实现，本地验收；文件夹协议 0.4.0 未部署
+- 状态：已实现，本地验收；文件夹协议 0.4.0 未部署；常驻时间区由 0042 替代
 - 日期：2026-12-24
 
 ## 决定
@@ -19,7 +19,6 @@ APFS 实验见 `docs/experiments/file-times-apfs.json` 和 `folder-sync-prototyp
 
 原始目录 `mtime` 只随直接子项的新增、删除和改名变化；子文件原地保存不改变父目录。产品选择采用原始目录时间。空文件夹同步。
 
-
 ## 修改时间早于创建时间
 
 `utimes` 会把诞生时间拉早。只用它不能保留这类原始时间。
@@ -32,6 +31,6 @@ APFS 实验见 `docs/experiments/file-times-apfs.json` 和 `folder-sync-prototyp
 
 Obsidian 官方 1.16.2 发布包的桌面文件树 hover 显示文件的编辑时间、创建时间，格式为绝对分钟时间。文件夹 hover 显示文件和文件夹数量。此机未安装 Obsidian，因此没有运行已安装应用的观察。
 
-mote 独立实现时间区，精度到毫秒。它同时显示文件和文件夹，不复制 Obsidian 的实现。
+原实现曾在文件树左下角显示毫秒时间。后续 ADR 0042 按用户要求移除了这个时间区；时间读取、排序和同步保留。
 
 目录快照和单目录读取也进入 Vault 队列，防止读到两次 utimes 之间的临时值。证据见 `folder snapshots wait for queued remote mutations…` 性质测试和实验报告。

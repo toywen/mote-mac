@@ -51,3 +51,4 @@ ADR（Architecture Decision Record）是架构决策记录。每个文件记一�
 | [0038](0038-hide-sync-service-address.md)                                 | 同步设置不显示服务地址                                    | 已实现                       |
 | [0039](0039-initial-sync-vault-name.md)                                   | 首次同步时用本地文件夹名设置服务端笔记库名称              | 已实现                       |
 | [0041](0041-assistant-key-source.md) | 偏好设置里选择助手的 API key | 已实现，替代 0031 的 API key 选择部分 |
+| [0042](0042-remove-sidebar-file-times.md) | 文件树不显示常驻时间区 | 已实现，替代 0040 的常驻时间区 |

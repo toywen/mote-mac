@@ -3,13 +3,13 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { lstat, mkdir, open, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { launch, openVault } from './app'
-import { checkDisplay } from './fileTimes'
+import { checkEntryTimes } from './fileTimes'
 import { setTimes } from '../../src/main/vaultFs'
 
 test.describe.configure({ timeout: 120_000 })
 
 const serverJs = resolve('../mote-sync/server/dist/index.js')
-test('two Mac windows show server file and folder times after add edit rename delete and server restart', async () => {
+test('two Mac windows retain server file and folder times without a sidebar time panel', async () => {
   const work = test.info().outputPath('work')
   const data = join(work, 'server')
   const cli = (...args: string[]): Record<string, string> =>
@@ -129,7 +129,7 @@ test('two Mac windows show server file and folder times after add edit rename de
             { timeout: 20_000 }
           )
           .toBe(true)
-        await checkDisplay(b, roots[1], at)
+        await checkEntryTimes(b, roots[1], at)
         const stat = await lstat(join(roots[1], at))
         evidence.push({
           stage,
@@ -208,12 +208,12 @@ test('two Mac windows show server file and folder times after add edit rename de
     await start()
     await verify('server restart')
     expect((await read()).next).toBe(seq)
-    await test.info().attach('stat-server-display', {
+    await test.info().attach('stat-server-entries', {
       body: JSON.stringify(evidence, null, 2),
       contentType: 'application/json'
     })
     await writeFile(
-      test.info().outputPath('stat-server-display.json'),
+      test.info().outputPath('stat-server-entries.json'),
       JSON.stringify(evidence, null, 2)
     )
     await b.screenshot({ path: test.info().outputPath('device-B-times.png') })
