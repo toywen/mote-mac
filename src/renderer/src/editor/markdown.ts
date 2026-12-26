@@ -3,7 +3,13 @@ import {
   markdownKeymap,
   markdownLanguage
 } from '@codemirror/lang-markdown'
-import { indentNodeProp, Language, languageDataProp, syntaxTree } from '@codemirror/language'
+import {
+  forceParsing,
+  indentNodeProp,
+  Language,
+  languageDataProp,
+  syntaxTree
+} from '@codemirror/language'
 import { ChangeSet, Prec, type Extension, type Transaction } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { markdownParser } from '../../../core/markdown'
@@ -22,6 +28,12 @@ const parser = markdownParser.configure({
 // `[ ]` when Enter is pressed right before a task's text. Without that trailing space, the
 // line stops parsing as a TaskMarker and shows `[ ]` as source. Restore that space.
 export function continueMarkdownNewline(view: EditorView): boolean {
+  // A transaction parses with a 20 ms budget and can leave a partial tree, for example after
+  // Tab indents a list on a busy machine. insertNewlineContinueMarkup then finds no list node
+  // at the cursor, or misses the items after it when it renumbers an ordered list, so the
+  // result depends on how fast the machine parsed. Parse the whole note first.
+  forceParsing(view, view.state.doc.length, 100)
+
   let tr: Transaction | null = null
   const handled = insertNewlineContinueMarkup({
     state: view.state,

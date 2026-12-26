@@ -398,4 +398,46 @@ describe('live preview', () => {
       })
     )
   })
+
+  it('pressing Enter on a list item continues the list when the parse budget ran out', async () => {
+    const view = await editor()
+    const pressEnter = (): string => {
+      view.contentDOM.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          keyCode: 13,
+          bubbles: true,
+          cancelable: true
+        })
+      )
+      return view.state.doc.toString()
+    }
+    fc.assert(
+      fc.property(listItems(), fc.nat(), (items, pick) => {
+        const lines = listLines(items)
+        const doc = lines.map((line) => line.source).join('\n')
+        const n = pick % lines.length
+        const end = (): number => view.state.doc.line(n + 1).to
+        open(view, doc, 0)
+        view.dispatch({ selection: { anchor: end() } })
+        view.dispatch(view.state.replaceSelection('abc'))
+        const wanted = pressEnter()
+        expect(wanted.split('\n')).toHaveLength(lines.length + 1)
+
+        open(view, doc, 0)
+        view.dispatch({ selection: { anchor: end() } })
+        // A transaction parses for 20 ms. On a busy machine it runs out after the first step
+        // and keeps a partial tree, with no list node at the cursor line.
+        let now = 1_000_000
+        const realNow = Date.now
+        Date.now = () => (now += 1_000)
+        try {
+          view.dispatch(view.state.replaceSelection('abc'))
+        } finally {
+          Date.now = realNow
+        }
+        expect(pressEnter()).toBe(wanted)
+      })
+    )
+  })
 })
