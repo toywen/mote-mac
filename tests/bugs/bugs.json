@@ -245,6 +245,12 @@
       "runner": "vitest",
       "test": "src/main/fileTimesPrecision.test.ts",
       "bug": "修改时间早于创建时间时，同步把修改时间拉到创建时间；原始 APFS 时间不能保留"
+    },
+    {
+      "id": "f847b6d",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/preview.test.ts",
+      "bug": "解析预算用完时在列表项按回车，新行丢掉列表标记，有序列表后面的编号也不更新"
     }
   ],
   "excluded": [

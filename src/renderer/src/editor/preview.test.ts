@@ -399,7 +399,7 @@ describe('live preview', () => {
     )
   })
 
-  it('pressing Enter on a list item continues the list when the parse budget ran out', async () => {
+  it('f847b6d: pressing Enter on a list item continues the list when the parse budget ran out', async () => {
     const view = await editor()
     const pressEnter = (): string => {
       view.contentDOM.dispatchEvent(
