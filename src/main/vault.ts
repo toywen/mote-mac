@@ -167,6 +167,8 @@ export class Vault {
   private parsing?: NodeJS.Immediate
   // Whether an operation of the queue is running. Background parsing waits for it.
   private busy = false
+  // Whether an operation of the queue holds the disk right now. Watcher work waits for it.
+  private running = false
   private readonly parsedWaiters: (() => void)[] = []
   private readonly ownWrites = new Map<VaultPath, ContentHash>()
   private readonly pending = new Set<VaultPath>()
@@ -175,6 +177,7 @@ export class Vault {
   private timer?: NodeJS.Timeout
   private timesTimer?: NodeJS.Timeout
   private timesDue?: number
+  private timesPending = false
   private watcher?: FSWatcher
   private closed = false
   private rescan = false
@@ -191,6 +194,7 @@ export class Vault {
       if (event.entries) {
         clearTimeout(this.timesTimer)
         this.timesTimer = this.timesDue = undefined
+        this.timesPending = false
       }
       notify(event)
     }
@@ -243,6 +247,7 @@ export class Vault {
     this.watcher?.close()
     clearTimeout(this.timer)
     clearTimeout(this.timesTimer)
+    this.timesPending = false
     clearImmediate(this.parsing)
     this.parsedWaiters.splice(0).forEach((done) => done())
   }
@@ -272,12 +277,16 @@ export class Vault {
 
   private run<T>(operation: () => Promise<T>, pausesParsing = true): Promise<T> {
     const result = this.queue.then(async () => {
+      this.running = true
       this.busy = pausesParsing
       try {
         return await operation()
       } finally {
+        this.running = false
         this.busy = false
         this.parseLater()
+        this.armWatcher()
+        if (this.timesPending) this.pushTimesLater()
       }
     })
     this.queue = result.catch(() => {})
@@ -346,8 +355,17 @@ export class Vault {
     } else {
       this.rescan = true
     }
-    this.timer ??= setTimeout(() => {
+    this.armWatcher()
+  }
+
+  // Watcher paths wait while an operation of the queue runs, so a long rename does not stack
+  // refresh batches ahead of a save. The run that ends arms the timer again.
+  private armWatcher(): void {
+    if (this.closed || this.running || this.timer) return
+    if (!this.pending.size && !this.rescan) return
+    this.timer = setTimeout(() => {
       this.timer = undefined
+      if (this.closed || this.running) return
       const paths = new Set(this.pending)
       const rescan = this.rescan
       this.pending.clear()
@@ -443,18 +461,23 @@ export class Vault {
   }
 
   private pushTimesLater(): void {
+    this.timesPending = true
+    // The run that ends sends the times, so a rename sends them once, not on every batch.
+    if (this.closed || this.running) return
     clearTimeout(this.timesTimer)
     this.timesDue ??= Date.now() + TIMES_MAX_WAIT_MS
-    const wait = Math.min(TIMES_QUIET_MS, this.timesDue - Date.now())
+    const wait = Math.min(TIMES_QUIET_MS, Math.max(0, this.timesDue - Date.now()))
     this.timesTimer = setTimeout(() => {
-      if (!this.closed) {
-        this.notify({
-          dir: this.dir,
-          entries: [...this.entries.values()],
-          changed: [],
-          removed: []
-        })
-      }
+      this.timesTimer = undefined
+      if (this.closed || !this.timesPending || this.running) return
+      this.timesPending = false
+      this.timesDue = undefined
+      this.notify({
+        dir: this.dir,
+        entries: [...this.entries.values()],
+        changed: [],
+        removed: []
+      })
     }, wait)
   }
 

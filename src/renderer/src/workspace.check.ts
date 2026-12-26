@@ -463,7 +463,8 @@ export class World {
     if (head) events.push('main')
     if (head?.kind === 'write' && this.writeErrors > 0) events.push('main fails')
     this.reads.forEach((_read, i) => events.push(`read ${i}`))
-    if (this.watched.size) events.push('watch')
+    // vault.ts arms the watcher only while the queue is idle, so refreshes never stack behind an op.
+    if (this.watched.size && this.queue.length === 0) events.push('watch')
     for (const { ms } of this.timers.values()) events.push(`timer ${ms}`)
     return events
   }

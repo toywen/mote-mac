@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { lstat, mkdir, open, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { launch, openVault } from './app'
@@ -8,8 +9,14 @@ import { setTimes } from '../../src/main/vaultFs'
 
 test.describe.configure({ timeout: 120_000 })
 
+// The sync service lives in its own repository. This test drives a real one, so it needs that
+// checkout built next to this one. Without it the test says how to build it and skips.
 const serverJs = resolve('../mote-sync/server/dist/index.js')
 test('two Mac windows retain server file and folder times without a sidebar time panel', async () => {
+  test.skip(
+    !existsSync(serverJs),
+    `build the sync service first: (cd ../mote-sync && npm install && npm run build)`
+  )
   const work = test.info().outputPath('work')
   const data = join(work, 'server')
   const cli = (...args: string[]): Record<string, string> =>

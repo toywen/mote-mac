@@ -194,9 +194,11 @@ test('the sidebar toggle stands on the sidebar edge, and full screen moves nothi
         ({ BrowserWindow }, on) => BrowserWindow.getAllWindows()[0].setFullScreen(on),
         on
       )
+      // Entering full screen animates a new Space, which can take a few seconds on a busy runner.
       await expect
-        .poll(() =>
-          window.evaluate(() => document.documentElement.classList.contains('full-screen'))
+        .poll(
+          () => window.evaluate(() => document.documentElement.classList.contains('full-screen')),
+          { timeout: 20_000 }
         )
         .toBe(on)
     }
