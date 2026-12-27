@@ -9,6 +9,13 @@
 // ARCHITECTURE.md module table:
 //   - no first cell appears twice.
 //   - every path in a first cell exists. A bare name sits in the folder of the path before it.
+//   - the table is one table: a blank line inside it would leave the rows after it unchecked.
+// Live docs (CONTEXT.md, ARCHITECTURE.md, CLAUDE.md, AGENTS.md, docs/features.md, docs/guardrails.md):
+//   - every relative link points to a file that exists.
+//   - every `tools/<name>.mjs` path exists.
+//   - every `ADR NNNN` refers to a file in docs/adr/.
+// docs/adr/README.md:
+//   - every ADR file is listed in the index table.
 // Exit code 1 when any check fails.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -22,6 +29,15 @@ const flag = (name, fallback) => {
 }
 const featuresFile = flag('--features', 'docs/features.md')
 const architectureFile = flag('--architecture', 'ARCHITECTURE.md')
+const adrDir = join(ROOT, 'docs/adr')
+const LIVE_DOCS = [
+  'CONTEXT.md',
+  'ARCHITECTURE.md',
+  'CLAUDE.md',
+  'AGENTS.md',
+  'docs/features.md',
+  'docs/guardrails.md'
+]
 
 const DONE = ['已实现', '通过']
 const FIX_EVIDENCE =
@@ -168,10 +184,20 @@ function checkFeatures(file) {
 }
 
 function checkArchitecture(file) {
-  const table = tables(readFileSync(file, 'utf8')).find((t) => t.header[0] === '目录或文件')
+  const all = tables(readFileSync(file, 'utf8'))
+  const table = all.find((t) => t.header[0] === '目录或文件')
   if (!table) {
     fail(file, 1, 'no module table with the header 目录或文件. Fix: restore the 模块地图 table.')
     return 0
+  }
+  for (const other of all) {
+    if (other === table) continue
+    if (other.header.some((c) => /`[^`]*\/[^`]*`/.test(c)))
+      fail(
+        file,
+        other.rows[0]?.line ?? 1,
+        `module rows sit in a second table, so they are not checked. A blank line splits the table. Fix: delete the blank line so the rows join the 目录或文件 table.`
+      )
   }
   const seen = new Map()
   for (const { cells: row, line } of table.rows) {
@@ -198,11 +224,77 @@ function checkArchitecture(file) {
   return seen.size
 }
 
+function checkAdrIndex() {
+  const index = join(adrDir, 'README.md')
+  const text = readFileSync(index, 'utf8')
+  for (const name of readdirSync(adrDir)) {
+    if (name === 'README.md' || !/^\d{4}-.*\.md$/.test(name)) continue
+    if (!text.includes(`(${name})`))
+      fail(
+        index,
+        1,
+        `ADR ${name} is missing from the index table. Fix: add a row for it with its 编号, 决策 and 状态.`
+      )
+  }
+  return readdirSync(adrDir).filter((n) => /^\d{4}-.*\.md$/.test(n)).length
+}
+
+function stripCode(text) {
+  return text.replace(/```[\s\S]*?```/g, (block) => block.replace(/[^\n]/g, ' '))
+}
+
+function checkLiveDocs() {
+  let checked = 0
+  const adrFiles = readdirSync(adrDir).filter((n) => /^\d{4}-.*\.md$/.test(n))
+  for (const doc of LIVE_DOCS) {
+    const file = join(ROOT, doc)
+    if (!existsSync(file)) continue
+    const text = stripCode(readFileSync(file, 'utf8'))
+    text.split('\n').forEach((line, i) => {
+      const plain = line.replace(/`[^`]*`/g, '')
+      for (const [, target] of plain.matchAll(/\]\(([^)\s]+)\)/g)) {
+        if (/^(https?:|mailto:|#)/.test(target)) continue
+        const path = decodeURI(target.replace(/[?#].*$/, ''))
+        if (!existsSync(join(dirname(file), path)))
+          fail(
+            file,
+            i + 1,
+            `link points to ${path}, which does not exist. Fix: update the link or restore the file.`
+          )
+        checked++
+      }
+      for (const [tool] of plain.matchAll(/tools\/[a-z0-9-]+\.mjs/g)) {
+        if (!existsSync(join(ROOT, tool)))
+          fail(
+            file,
+            i + 1,
+            `cites ${tool}, which does not exist. Fix: update the path or delete the mention.`
+          )
+        checked++
+      }
+      for (const [, n] of plain.matchAll(/\bADR\s+(\d{4})\b/g)) {
+        if (!adrFiles.some((name) => name.startsWith(n)))
+          fail(
+            file,
+            i + 1,
+            `cites ADR ${n}, which does not exist. Fix: correct the number or write the ADR.`
+          )
+        checked++
+      }
+    })
+  }
+  return checked
+}
+
 const featureRows = checkFeatures(featuresFile)
 const moduleRows = checkArchitecture(architectureFile)
+const adrFiles = checkAdrIndex()
+const liveRefs = checkLiveDocs()
 if (errors.length) {
   console.error(errors.join('\n'))
   console.error(`check-docs: ${errors.length} problem(s)`)
   process.exit(1)
 }
-console.log(`check-docs: ${featureRows} feature rows and ${moduleRows} module rows ok`)
+console.log(
+  `check-docs: ${featureRows} feature rows, ${moduleRows} module rows, ${adrFiles} ADRs and ${liveRefs} live doc references ok`
+)
