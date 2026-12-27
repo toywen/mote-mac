@@ -440,4 +440,45 @@ describe('live preview', () => {
       })
     )
   })
+
+  it('a setext underline leaves the paragraph at body size while the cursor is in the heading', async () => {
+    const view = await editor()
+    fc.assert(
+      fc.property(
+        fc.array(word, { minLength: 1, maxLength: 3 }),
+        fc.constantFrom('=', '-'),
+        fc.integer({ min: 1, max: 4 }),
+        fc.option(word, { nil: undefined }),
+        fc.option(word, { nil: undefined }),
+        offset,
+        offset,
+        (lines, mark, length, before, after, anchor, head) => {
+          const text = lines.join('\n')
+          const underline = mark.repeat(length)
+          const doc = [
+            ...(before ? [before, ''] : []),
+            text,
+            underline,
+            ...(after ? ['', after] : [])
+          ].join('\n')
+          open(view, doc, anchor, head)
+          const headingFrom = before ? before.length + 2 : 0
+          const headingTo = headingFrom + text.length + 1 + underline.length
+          const revealed = view.state.selection.ranges.some(
+            (range) => range.from <= headingTo && range.to >= headingFrom
+          )
+          const level = mark === '=' ? 1 : 2
+          const first = view.state.doc.line(before ? 3 : 1).number
+          const elements = lineElements(view)
+          lines.forEach((_, i) => {
+            const line = elements.get(first + i)
+            expect(line).toBeDefined()
+            // Heading style sets the large font. While the source shows, the lines keep body text.
+            expect(line!.classList.contains('mote-h')).toBe(!revealed)
+            expect(line!.classList.contains(`mote-h${level}`)).toBe(!revealed)
+          })
+        }
+      )
+    )
+  })
 })

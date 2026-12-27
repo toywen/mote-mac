@@ -30,6 +30,8 @@ function atx(level: number): Renderer {
 }
 
 // Text over a line of = or -. The underline line and the break before it hide together.
+// The heading style applies only while the underline is hidden. While the source shows, the
+// text stays body size, so typing a `=` line under a paragraph does not resize it.
 function setext(level: number): Renderer {
   return (node, cx) => {
     const { doc } = cx.state
@@ -43,7 +45,7 @@ function setext(level: number): Renderer {
       concealed: []
     }
     for (let pos = node.from; pos < last.from; pos = doc.lineAt(pos).to + 1)
-      item.always.push(lines[level - 1].range(doc.lineAt(pos).from))
+      item.concealed.push(lines[level - 1].range(doc.lineAt(pos).from))
     if (!underline) return [item]
     return [marks(item, [{ from: last.from - 1, to: last.to }])]
   }
