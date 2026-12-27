@@ -7,16 +7,21 @@ import type { LinkIndex } from '../../../core/resolve'
 export type EditorMode = 'live' | 'reading'
 
 // One element the preview draws.
+export type Span = { from: number; to: number }
+
 export type PreviewItem = {
-  // The element shows its source while a selection touches this range.
-  reveal: { from: number; to: number }
-  // When set, the element never reveals its source (e.g. a table edited in place).
-  neverReveal?: true
+  // The element's own range in the document. Draw order and block nesting use this, never a
+  // reveal range: a never-reveal item still has a real span, so a block before it cannot drop it.
+  span: Span
+  // The range that reveals source while a selection touches it, or null when the element never
+  // shows source (e.g. a table edited in place or a list marker). A range is not used as a
+  // sentinel for "never": every offset in the document, 0 included, is a valid selection.
+  reveal: Span | null
   // Applies whether or not the source shows, such as a font style.
   always: Range<Decoration>[]
   // Applies only while the source is hidden: hidden marks, or a widget in their place.
   concealed: Range<Decoration>[]
-  // While hidden, the element replaces its whole reveal range, so items inside it are dropped.
+  // While hidden, the element replaces its whole span, so items inside it are dropped.
   block?: true
 }
 

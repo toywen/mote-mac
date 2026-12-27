@@ -55,7 +55,8 @@ const wikiLink: Renderer = (node, cx) => {
     textFrom += alias.length - alias.trimStart().length
     textTo -= alias.length - alias.trimEnd().length
   }
-  const item: PreviewItem = { reveal: { from: node.from, to: node.to }, always: [], concealed: [] }
+  const span = { from: node.from, to: node.to }
+  const item: PreviewItem = { span, reveal: span, always: [], concealed: [] }
   if (textFrom >= textTo) {
     linkMark(item, className, node.from, node.from, node.to)
     return [item]
@@ -81,7 +82,8 @@ const markdownLink: Renderer = (node, cx) => {
   const className = linkClass(node.node, cx)
   const [open, close] = node.node.getChildren('LinkMark')
   if (!className || !close) return []
-  const item: PreviewItem = { reveal: { from: node.from, to: node.to }, always: [], concealed: [] }
+  const span = { from: node.from, to: node.to }
+  const item: PreviewItem = { span, reveal: span, always: [], concealed: [] }
   const url = node.node.getChild('URL')
 
   if (open.to >= close.from) {
@@ -119,7 +121,8 @@ const autolink: Renderer = (node, cx) => {
   const className = linkClass(node.node, cx)
   const url = node.node.getChild('URL')
   if (!className || !url) return []
-  const item: PreviewItem = { reveal: { from: node.from, to: node.to }, always: [], concealed: [] }
+  const span = { from: node.from, to: node.to }
+  const item: PreviewItem = { span, reveal: span, always: [], concealed: [] }
   linkMark(item, className, node.from, url.from, url.to)
   return [
     marks(item, [
@@ -133,7 +136,8 @@ const autolink: Renderer = (node, cx) => {
 const bareUrl: Renderer = (node, cx) => {
   const className = linkClass(node.node, cx)
   if (!className) return []
-  const item: PreviewItem = { reveal: { from: node.from, to: node.to }, always: [], concealed: [] }
+  const span = { from: node.from, to: node.to }
+  const item: PreviewItem = { span, reveal: span, always: [], concealed: [] }
   linkMark(item, className, node.from, node.from, node.to)
   return [item]
 }

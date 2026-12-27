@@ -182,6 +182,7 @@ describe('mote-file responses', () => {
         }
         const response = await serveFile(vaults, request)
         const body = Buffer.from(await response.arrayBuffer())
+        expect(response.headers.get('x-content-type-options')).toBe('nosniff')
         if (expected) {
           expect(response.status).toBe(expected === file.bytes ? 200 : 206)
           expect(response.headers.get('content-type')).toMatch(/^image\//)

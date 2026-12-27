@@ -10,6 +10,7 @@ function atx(level: number): Renderer {
     const { doc } = cx.state
     const line = lineAt(cx, node.from)
     const item: PreviewItem = {
+      span: line,
       reveal: line,
       always: [lines[level - 1].range(line.from)],
       concealed: []
@@ -34,8 +35,10 @@ function setext(level: number): Renderer {
     const { doc } = cx.state
     const underline = node.node.getChild('HeaderMark')
     const last = doc.lineAt(underline ? underline.from : node.to)
+    const span = { from: doc.lineAt(node.from).from, to: last.to }
     const item: PreviewItem = {
-      reveal: { from: doc.lineAt(node.from).from, to: last.to },
+      span,
+      reveal: span,
       always: [],
       concealed: []
     }

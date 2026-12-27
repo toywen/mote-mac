@@ -157,6 +157,7 @@ export const frontmatterRenderer: Renderer = (
 
   return [
     {
+      span: { from: node.from, to: node.to },
       reveal: { from: node.from, to: node.to },
       always: [],
       concealed: [hidden.range(node.from, node.to), widget.range(node.from)],

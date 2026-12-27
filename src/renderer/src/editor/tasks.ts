@@ -79,8 +79,8 @@ const taskMarker: Renderer = (node, cx) => {
   if (checked && task && task.to > end) always.push(done.range(end, task.to))
   return [
     {
-      reveal: { from: node.from, to: end },
-      neverReveal: true,
+      span: { from: node.from, to: end },
+      reveal: null,
       always,
       concealed: [widget.range(node.from, end)]
     }

@@ -39,9 +39,11 @@ import {
   type VaultPath
 } from '../core/ipc'
 import { serveFile } from './fileProtocol'
+import { createMoteWindow } from './moteWindow'
 import { isAllowedExternal } from '../core/linkDest'
 import { Vault } from './vault'
-import { createVaultFolder } from './vaultFs'
+import { createVaultFolder, locate } from './vaultFs'
+import { openPath, showInFolder, trashPath } from './shellPaths'
 import {
   clearLastVault,
   getJournalHandler,
@@ -117,26 +119,6 @@ function currentVault(dir: string): Vault {
 let currentFont: FontMode = 'kai'
 
 const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#1c1b18' : '#fcfbf8')
-
-// A window shows only mote's own pages, since a page it navigates to would get window.mote.
-function guardNavigation(contents: WebContents): void {
-  contents.setWindowOpenHandler((details) => {
-    if (isAllowedExternal(details.url)) void shell.openExternal(details.url)
-    return { action: 'deny' }
-  })
-  contents.on('will-frame-navigate', (event) => {
-    if (event.isMainFrame) return
-    const url = event.url
-    if (url.startsWith('mote-file:')) return
-    if (isAllowedExternal(url)) {
-      event.preventDefault()
-      void shell.openExternal(url)
-    }
-  })
-  contents.on('will-navigate', (event, url) => {
-    if (url.split('#')[0] !== contents.getURL().split('#')[0]) event.preventDefault()
-  })
-}
 
 // The windows showing a vault, the most recently focused first.
 function windowsByFocus(): { win: BrowserWindow; dir: string }[] {
@@ -216,7 +198,7 @@ function syncControllerFor(dir: string): SyncController | null {
       join(app.getPath('userData'), 'sync'),
       hostname(),
       basename(dir) || dir,
-      (full) => shell.trashItem(full)
+      (full) => trashPath(full)
     )
     controller.onStatus((status) => {
       for (const [wcId, vDir] of vaultDirByWebContentsId.entries()) {
@@ -668,7 +650,7 @@ ipcMain.handle(channels.search, (_event, dir: string, query: string, limit: numb
 ipcMain.handle(channels.openWithDefaultApp, async (_event, dir: string, path: VaultPath) => {
   const file = await currentVault(dir).filePath(path)
   if (!(await lstat(file)).isFile()) throw new Error('无法打开该文件')
-  const error = await shell.openPath(file)
+  const error = await openPath(file)
   if (error) throw new Error(error)
 })
 ipcMain.handle(
@@ -709,15 +691,15 @@ ipcMain.handle(
     currentVault(dir).createFolder(parentFolder, initialName)
 )
 ipcMain.handle(channels.deleteEntry, async (_event, dir: string, path: VaultPath) => {
-  await currentVault(dir).trash(path, (full) => shell.trashItem(full))
+  await currentVault(dir).trash(path, (full) => trashPath(full))
 })
 ipcMain.handle(channels.showInFolder, async (_event, dir: string, path?: VaultPath) => {
   const v = currentVault(dir)
   if (!path) {
-    await shell.openPath(v.dir)
+    await openPath(await locate(v.dir, ''))
     return
   }
-  shell.showItemInFolder(await v.filePath(path))
+  showInFolder(await v.filePath(path))
 })
 ipcMain.handle(
   channels.renameOrMove,
@@ -823,7 +805,7 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
     }
   }
 
-  const mainWindow = new BrowserWindow({
+  const mainWindow = createMoteWindow({
     title: 'mote',
     width: 1200,
     height: 800,
@@ -833,13 +815,7 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
     // The 16px button frames centered on the 44px strip that holds the tabs and the sidebar
     // toggle. hiddenInset alone puts them 3px higher.
     trafficLightPosition: { x: 12, y: 14 },
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      plugins: true
-    }
+    plugins: true
   })
 
   const windowId = mainWindow.id
@@ -886,8 +862,6 @@ async function createWindow(targetVaultDir?: string): Promise<BrowserWindow> {
   mainWindow.on('leave-full-screen', sendFullScreen)
   mainWindow.webContents.on('did-finish-load', sendFullScreen)
 
-  guardNavigation(mainWindow.webContents)
-
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
@@ -926,7 +900,6 @@ app.whenReady().then(async () => {
   capture = setupCapture({
     pickVault: captureVault,
     openToday,
-    guard: guardNavigation,
     background: windowBackground
   })
   registerUpdaterIpc()

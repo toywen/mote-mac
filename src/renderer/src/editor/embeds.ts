@@ -239,6 +239,7 @@ const noteEmbed: Renderer = (node, cx) => {
   const widget = new EmbedWidget(shown, chain, links)
   return [
     {
+      span: { from, to },
       reveal: { from, to },
       always: [],
       concealed: [Decoration.replace({ widget, block }).range(from, to)],

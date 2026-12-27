@@ -144,8 +144,10 @@ function image(
     widget: new ImageWidget(src, name, imageSize(title)),
     side: 1
   })
+  const span = { from: node.from, to: node.to }
   const item: PreviewItem = {
-    reveal: { from: node.from, to: node.to },
+    span,
+    reveal: span,
     always: [widget.range(node.to)],
     concealed: [hidden.range(node.from, node.to)],
     block: true
@@ -179,7 +181,8 @@ const wikiEmbed: Renderer = (node, cx) => {
   if (imageType(target)) return [image(node, vaultImage(cx, target), target, alias ?? '', cx)]
   const className = linkClass(node.node, cx)
   if (!className) return []
-  const item: PreviewItem = { reveal: { from: node.from, to: node.to }, always: [], concealed: [] }
+  const span = { from: node.from, to: node.to }
+  const item: PreviewItem = { span, reveal: span, always: [], concealed: [] }
   const textFrom = node.from + 3
   const textTo = textFrom + target.length + (subpath?.length ?? 0)
   if (textFrom >= textTo) {

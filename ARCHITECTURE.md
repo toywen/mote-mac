@@ -45,6 +45,10 @@
 | `src/core/autosave.ts`       | 自动保存的两个时间常量。渲染进程和 verify-mote 的脚本都从这里读                                                                                                                   |
 | `src/main/index.ts`          | 窗口、IPC 处理                                                                                                                                                                    |
 | `src/main/capture.ts`        | 随手记的面板窗口、菜单栏的「墨」和全局快捷键 `⌃⌥N`。它选笔记库和日期，经 `Vault.addToDaily` 写今天的日记                                                                          |
+| `src/main/moteWindow.ts`     | 创建 `BrowserWindow` 的唯一位置。统一设置 preload、sandbox、contextIsolation、nodeIntegration 和导航守卫。lint 禁止别处 `new BrowserWindow` 或写 `webPreferences`                 |
+| `src/main/navigation.ts`     | 每个窗口的导航守卫：拦住离开 mote 的导航，`window.open` 只把 http、https、mailto 交给系统                                                                                         |
+| `src/main/fileResponse.ts`   | `mote-file` 响应的构造。每个响应带 nosniff，成功响应必须带 CSP。lint 禁止 `fileProtocol.ts` 直接 `new Response`                                                                    |
+| `src/main/shellPaths.ts`     | 用系统打开、定位、移入废纸篓笔记库路径的唯一入口，只收 `InVault`。lint 禁止别处直接调用 `shell` 的这三个路径函数                                                                   |
 | `src/main/updater.ts`        | GitHub Releases 检查、流式下载、平滑更新替换脚本生成与 IPC 处理                                                                                                                   |
 | `src/main/vault.ts`          | 打开笔记库、读取笔记库配置、监听外部修改、按哈希读写笔记。打开时扫完目录就返回，笔记文本在队列里接着读。安排后台解析。给同步模块列出文件、按字节和时间读写、转发文件监听          |
 | `src/main/vaultFs.ts`        | 改动笔记库文件的唯一模块。`locate` 和 `ensureFolder` 给出 `InVault` 路径，路上的文件夹是符号链接就拒绝。新建、覆盖、移动都只收 `InVault`。lint 禁止别的文件引入会写盘的 `fs` 函数 |

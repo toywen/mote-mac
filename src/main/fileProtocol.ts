@@ -1,8 +1,9 @@
 import { mediaType, parseFileUrl } from '../core/fileUrl'
 import type { Vault } from './vault'
 import { openExisting } from './vaultFs'
+import { fileResponse, refusal, type FileHeaders } from './fileResponse'
 
-const refuse = (status: number): Response => new Response(null, { status })
+const refuse = refusal
 
 // An SVG is a document. Shown in an <img> its scripts never run; these headers keep it inert
 // if one is ever loaded as a page.
@@ -46,7 +47,7 @@ export async function serveFile(
 
         const isHtml = type.startsWith('text/html')
         const isPdf = type === 'application/pdf'
-        const securityHeaders = isHtml
+        const securityHeaders: FileHeaders = isHtml
           ? {
               'Content-Security-Policy':
                 "default-src 'self' mote-file: data: blob: https: 'unsafe-inline' 'unsafe-eval'; style-src 'self' mote-file: data: https: 'unsafe-inline'; img-src 'self' mote-file: data: blob: https:; media-src 'self' mote-file: data: blob: https:;",
@@ -54,6 +55,7 @@ export async function serveFile(
             }
           : isPdf
             ? {
+                'Content-Security-Policy': inert['Content-Security-Policy'],
                 'Content-Disposition': 'inline',
                 'X-Content-Type-Options': 'nosniff'
               }
@@ -65,33 +67,29 @@ export async function serveFile(
           const start = parseInt(parts[0], 10)
           const end = parts[1] ? parseInt(parts[1], 10) : total - 1
           if (isNaN(start) || start >= total || end >= total || start > end) {
-            return new Response(null, {
-              status: 416,
-              headers: { 'Content-Range': `bytes */${total}` }
-            })
+            return refusal(416, { 'Content-Range': `bytes */${total}` })
           }
           const length = end - start + 1
           const buffer = Buffer.alloc(length)
           await file.read(buffer, 0, length, start)
-          return new Response(buffer, {
-            status: 206,
-            headers: {
+          return fileResponse(
+            buffer,
+            {
               ...securityHeaders,
               'Content-Type': type,
               'Content-Range': `bytes ${start}-${end}/${total}`,
               'Content-Length': String(length),
               'Accept-Ranges': 'bytes'
-            }
-          })
+            },
+            206
+          )
         }
 
-        return new Response(await file.readFile(), {
-          headers: {
-            ...securityHeaders,
-            'Content-Type': type,
-            'Content-Length': String(total),
-            'Accept-Ranges': 'bytes'
-          }
+        return fileResponse(await file.readFile(), {
+          ...securityHeaders,
+          'Content-Type': type,
+          'Content-Length': String(total),
+          'Accept-Ranges': 'bytes'
         })
       } finally {
         await file.close()

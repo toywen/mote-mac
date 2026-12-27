@@ -303,8 +303,8 @@ const table: Renderer = (node, cx) => {
   return [
     {
       // A table keeps its widget in both modes: its cells are edited in place.
-      reveal: { from, to },
-      neverReveal: true,
+      span: { from, to },
+      reveal: null,
       always: [],
       concealed: [Decoration.replace({ widget, block }).range(from, to)],
       block: true

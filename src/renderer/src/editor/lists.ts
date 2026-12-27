@@ -72,8 +72,8 @@ const listMark: Renderer = (node, cx) => {
     : bullet
   return [
     {
-      reveal: { from, to },
-      neverReveal: true,
+      span: { from, to },
+      reveal: null,
       always: [depthLine(depth).range(line.from), prefix.range(from, to)],
       concealed: [marker.range(from, to)]
     }

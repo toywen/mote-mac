@@ -54,8 +54,8 @@ function reveal(state: EditorState, items: PreviewItem[], held?: Set<string>): n
   if (state.facet(editorMode) === 'reading' || !state.field(focused)) return []
   const ranges = state.selection.ranges
   const shown: number[] = []
-  items.forEach(({ reveal, neverReveal }, i) => {
-    if (neverReveal) return
+  items.forEach(({ reveal }, i) => {
+    if (!reveal) return
     if (
       ranges.some((range) => range.from <= reveal.to && range.to >= reveal.from) ||
       held?.has(rangeKey(reveal.from, reveal.to))
@@ -71,9 +71,10 @@ function reveal(state: EditorState, items: PreviewItem[], held?: Set<string>): n
 function composing(value: Preview, tr: Transaction): Set<string> | undefined {
   if (!tr.isUserEvent('input.type.compose')) return undefined
   return new Set(
-    value.shown.map((i) => {
-      const { from, to } = value.items[i].reveal
-      return rangeKey(tr.changes.mapPos(from, 1), tr.changes.mapPos(to, -1))
+    value.shown.flatMap((i) => {
+      const { reveal } = value.items[i]
+      if (!reveal) return []
+      return [rangeKey(tr.changes.mapPos(reveal.from, 1), tr.changes.mapPos(reveal.to, -1))]
     })
   )
 }
@@ -86,11 +87,11 @@ function draw(items: PreviewItem[], shown: number[]): DecorationSet {
     const source = shown[next] === i
     if (source) next++
     // Items come in tree order, so those inside a hidden block follow it.
-    if (item.reveal.from < blockEnd) return
+    if (item.span.from < blockEnd) return
     ranges.push(...item.always)
     if (source) return
     ranges.push(...item.concealed)
-    if (item.block) blockEnd = item.reveal.to
+    if (item.block) blockEnd = item.span.to
   })
   return Decoration.set(ranges, true)
 }
@@ -121,7 +122,7 @@ const preview = StateField.define<Preview>({
 // Whether the element whose reveal range is exactly [from, to) shows its source now.
 export function showsSource(state: EditorState, from: number, to: number): boolean {
   const { items, shown } = state.field(preview)
-  return shown.some((i) => items[i].reveal.from === from && items[i].reveal.to === to)
+  return shown.some((i) => items[i].reveal?.from === from && items[i].reveal?.to === to)
 }
 
 export const livePreview: Extension = [

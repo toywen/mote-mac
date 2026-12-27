@@ -45,8 +45,10 @@ function block(
 // Fences hide while the selection is outside the block. Code is not highlighted.
 const fencedCode: Renderer = (node, cx) => {
   const { doc } = cx.state
+  const span = { from: node.from, to: node.to }
   const item: PreviewItem = {
-    reveal: { from: node.from, to: node.to },
+    span,
+    reveal: span,
     always: block(cx, node.from, node.to, codeLines),
     concealed: []
   }
@@ -62,6 +64,7 @@ const fencedCode: Renderer = (node, cx) => {
 
 const indentedCode: Renderer = (node, cx) => [
   {
+    span: { from: node.from, to: node.to },
     reveal: { from: node.from, to: node.to },
     always: block(cx, node.from, node.to, codeLines),
     concealed: []
@@ -73,8 +76,10 @@ const properties: Renderer = (node, cx) => {
   const { doc } = cx.state
   const first = doc.lineAt(node.from)
   const last = doc.lineAt(node.to)
+  const span = { from: node.from, to: node.to }
   const item: PreviewItem = {
-    reveal: { from: node.from, to: node.to },
+    span,
+    reveal: span,
     always: block(cx, node.from, node.to, propertyLines),
     concealed: []
   }

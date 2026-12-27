@@ -220,6 +220,7 @@ const mermaidCode: Renderer = (node, cx) => {
   const widget = Decoration.replace({ widget: new MermaidWidget(code), block: true })
   return items.map((item) => ({
     ...item,
+    span: { from, to },
     reveal: { from, to },
     concealed: [widget.range(from, to)],
     block: true

@@ -188,8 +188,10 @@ function videoItem(
     widget: new VideoWidget(src, name, parseVideoSize(title)),
     side: 1
   })
+  const span = { from: node.from, to: node.to }
   const item: PreviewItem = {
-    reveal: { from: node.from, to: node.to },
+    span,
+    reveal: span,
     always: [widget.range(node.to)],
     concealed: [hidden.range(node.from, node.to)],
     block: true
@@ -203,8 +205,10 @@ function youtubeItem(node: SyntaxNodeRef, info: YouTubeInfo, cx?: PreviewContext
     widget: new YouTubeWidget(info),
     side: 1
   })
+  const span = { from: node.from, to: node.to }
   const item: PreviewItem = {
-    reveal: { from: node.from, to: node.to },
+    span,
+    reveal: span,
     always: [widget.range(node.to)],
     concealed: [hidden.range(node.from, node.to)],
     block: true

@@ -28,6 +28,22 @@ const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' })
 const { bugs, excluded } = JSON.parse(readFileSync(join(BUGS, 'bugs.json'), 'utf8'))
 const fixOf = (id) => id.split('-')[0]
 
+// Whether the test file, or a module it imports, names the bug. The workspace property tests
+// keep their ids in workspace.check.ts, which the thin test files call.
+function testMentions(file, id, seen = new Set()) {
+  if (seen.has(file) || !existsSync(file)) return false
+  seen.add(file)
+  const text = readFileSync(file, 'utf8')
+  if (text.includes(id)) return true
+  for (const match of text.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
+    const base = join(dirname(file), match[1])
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]) {
+      if (testMentions(candidate, id, seen)) return true
+    }
+  }
+  return false
+}
+
 // Every commit whose subject starts with fix is a bug with a property test or an exclusion.
 function coverage() {
   const known = new Set([...bugs.map((b) => fixOf(b.id)), ...excluded.map((e) => e.fix)])
@@ -43,6 +59,16 @@ function coverage() {
   const ids = bugs.map((b) => b.id)
   for (const id of ids.filter((id, i) => ids.indexOf(id) !== i))
     problems.push(`${id}: appears twice in bugs.json`)
+  for (const bug of bugs) {
+    if (bug.runner !== 'vitest' && bug.runner !== 'playwright')
+      problems.push(`${bug.id}: runner must be vitest or playwright, not ${bug.runner}`)
+    const test = join(ROOT, bug.test)
+    if (!existsSync(test)) problems.push(`${bug.id}: test file ${bug.test} does not exist`)
+    else if (!testMentions(test, bug.id))
+      problems.push(`${bug.id}: ${bug.test} has no test title holding ${bug.id}`)
+    if (!existsSync(join(BUGS, `${bug.id}.patch`)))
+      problems.push(`${bug.id}: tests/bugs/${bug.id}.patch does not exist`)
+  }
   return problems
 }
 

@@ -59,6 +59,7 @@ const inlineMathRenderer: Renderer = (node, cx) => {
   const widget = new InlineMathWidget(formula)
   return [
     {
+      span: { from: node.from, to: node.to },
       reveal: { from: node.from, to: node.to },
       always: [],
       concealed: [Decoration.replace({ widget }).range(node.from, node.to)]
@@ -78,6 +79,7 @@ const blockMathRenderer: Renderer = (node, cx) => {
   const widget = new BlockMathWidget(raw.trim())
   return [
     {
+      span: { from, to },
       reveal: { from, to },
       always: [],
       concealed: [Decoration.replace({ widget, block }).range(from, to)],

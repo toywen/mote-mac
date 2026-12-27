@@ -8,13 +8,13 @@ import {
   screen,
   Tray,
   type IpcMainEvent,
-  type IpcMainInvokeEvent,
-  type WebContents
+  type IpcMainInvokeEvent
 } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { captureTarget, captureWhere } from '../core/capture'
 import { channels, type CaptureInput, type CaptureResult, type CaptureTarget } from '../core/ipc'
+import { createMoteWindow } from './moteWindow'
 import type { Vault } from './vault'
 
 const SHORTCUT = 'Control+Alt+N'
@@ -29,8 +29,6 @@ export type CaptureHost = {
   pickVault(): Promise<Vault | null>
   // Brings the vault's window forward and has it open today's daily note.
   openToday(vault: Vault): void
-  // The guards every mote window gets, so the panel shows only mote's own page.
-  guard(contents: WebContents): void
   background(): string
 }
 
@@ -56,7 +54,7 @@ export function setupCapture(host: CaptureHost): { toggle(): void; close(): void
   let hideAppAfter = false
 
   const create = (): BrowserWindow => {
-    const win = new BrowserWindow({
+    const win = createMoteWindow({
       type: 'panel',
       title: '随手记',
       width: WIDTH,
@@ -71,15 +69,8 @@ export function setupCapture(host: CaptureHost): { toggle(): void; close(): void
       alwaysOnTop: true,
       skipTaskbar: true,
       hiddenInMissionControl: true,
-      backgroundColor: host.background(),
-      webPreferences: {
-        preload: join(__dirname, '../preload/index.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true
-      }
+      backgroundColor: host.background()
     })
-    host.guard(win.webContents)
     win.on('blur', () => {
       if (!win.isVisible()) return
       hiddenAt = Date.now()

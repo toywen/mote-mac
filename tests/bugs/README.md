@@ -10,6 +10,7 @@
 fast-check 每次运行换一个种子，所以跑 N 次就是 N 次独立的搜索。结果分三种：VERIFIED（修复后 N/N 通过，放回 bug 后 N/N 失败）、WEAK（只抓到一部分）、NOT VERIFIED。
 
 ```sh
+npm test                                   # 包含 prove-bugs --coverage，检查每个 fix 都登记了
 npm run test:bugs                          # 全部，每个 3 次
 node tools/prove-bugs.mjs 7c3fa90 --runs 5 # 一个，5 次
 node tools/prove-bugs.mjs --coverage       # 只查每个 fix 提交都登记了

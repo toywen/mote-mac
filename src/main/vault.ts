@@ -445,8 +445,13 @@ export class Vault {
       const ownHash = this.ownWrites.get(path)
       if (ownHash) {
         // Bytes, not text: a note another program saved in another encoding must not throw here.
-        const current = await this.readFile(path)
-        if (current && hash(current) === ownHash) continue
+        // One path that cannot be read is still a change; it must not drop the rest of the batch.
+        try {
+          const current = await this.readFile(path)
+          if (current && hash(current) === ownHash) continue
+        } catch {
+          // Treat an unreadable note as changed, as a different hash would be.
+        }
         this.ownWrites.delete(path)
       }
       changed.push(path)

@@ -11,6 +11,7 @@ mote is an Electron app that replaces Obsidian on the Mac for any existing Obsid
 - `docs/features.md` is the single source for the goal, the scope and the data behind it, the only list of features with status and evidence, the development order (its steps), performance targets, and the acceptance checklist. Plan work from it.
 - `docs/adr/` holds architecture decision records. Never edit a decision; write a new ADR that replaces it.
 - `docs/plans/step-N.md` is the implementation plan for one step.
+- `docs/guardrails.md` maps each class of past bug to the type, lint rule or test that prevents it.
 
 Types and the IPC contract live only in code (`src/core/ipc.ts`). Do not copy them into docs.
 
@@ -41,7 +42,7 @@ Read `docs/features.md` and `ARCHITECTURE.md` before changing scope or architect
 npm run dev          # electron-vite dev server with HMR
 npm run typecheck    # tsc for the node side (main, preload) and the web side (renderer)
 npm run lint         # eslint + prettier
-npm test             # Vitest, compare-links on the links fixture vault, then tools/check-docs.mjs
+npm test             # Vitest, compare-links, check-docs, check-guardrails, then prove-bugs --coverage
 npm run test:e2e     # build, then run the Playwright Electron tests in tests/e2e
 npm run test:bugs    # prove each fixed bug's property test fails with the bug put back; see tests/bugs/README.md
 npx playwright test -g "three panes" --no-deps   # one e2e test by name, without the 随手记 tests that run after; build first

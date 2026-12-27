@@ -17,8 +17,10 @@ function inlineStyle(style: { class: string; mark: string }): Renderer {
     const ranges: { from: number; to: number }[] = []
     for (let child = node.node.firstChild; child; child = child.nextSibling)
       if (child.name === style.mark) ranges.push(child)
+    const span = { from: node.from, to: node.to }
     const item: PreviewItem = {
-      reveal: { from: node.from, to: node.to },
+      span,
+      reveal: span,
       always: [text.range(node.from, node.to)],
       concealed: []
     }
@@ -36,6 +38,7 @@ export const inlineRenderers: Record<string, Renderer> = {
   ),
   Tag: (node) => [
     {
+      span: { from: node.from, to: node.to },
       reveal: { from: node.from, to: node.to },
       always: [tag.range(node.from, node.to), tagHash.range(node.from, node.from + 1)],
       concealed: []

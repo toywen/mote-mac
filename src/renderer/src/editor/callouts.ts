@@ -95,7 +95,7 @@ const blockquote: Renderer = (node, cx) => {
   const kind = kindOf.get(header.type) ?? note
   const start = doc.lineAt(node.from).number
   const end = doc.lineAt(node.to).number
-  const item: PreviewItem = { reveal: first, always: [], concealed: [] }
+  const item: PreviewItem = { span: first, reveal: first, always: [], concealed: [] }
   for (let n = start; n <= end; n++) {
     const edge = [n === start && 'mote-callout-title', n === end && 'mote-callout-last']
     item.always.push(calloutLine(edge.filter(Boolean).join(' ')).range(doc.line(n).from))
