@@ -145,6 +145,12 @@
       "bug": "标题下光标所在的空行用了标题的行高"
     },
     {
+      "id": "bdbca90",
+      "runner": "vitest",
+      "test": "src/renderer/src/editor/preview.test.ts",
+      "bug": "在段落下面输入 `=` 作 setext 标题下划线时，光标还在下划线行，段落就变成标题字号"
+    },
+    {
       "id": "d183786-border",
       "runner": "playwright",
       "test": "tests/e2e/lists.spec.ts",

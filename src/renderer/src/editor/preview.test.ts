@@ -441,7 +441,7 @@ describe('live preview', () => {
     )
   })
 
-  it('a setext underline leaves the paragraph at body size while the cursor is in the heading', async () => {
+  it('bdbca90: a setext underline leaves the paragraph at body size while the cursor is in the heading', async () => {
     const view = await editor()
     fc.assert(
       fc.property(
