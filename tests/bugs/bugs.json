@@ -257,6 +257,12 @@
       "runner": "vitest",
       "test": "src/renderer/src/editor/preview.test.ts",
       "bug": "解析预算用完时在列表项按回车，新行丢掉列表标记，有序列表后面的编号也不更新"
+    },
+    {
+      "id": "9b20b51",
+      "runner": "vitest",
+      "test": "src/main/folderTimes.test.ts",
+      "bug": "在文件夹里新建、移动或删除子项后，文件夹条目的修改时间停在旧值"
     }
   ],
   "excluded": [

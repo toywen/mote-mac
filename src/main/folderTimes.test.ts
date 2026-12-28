@@ -125,7 +125,7 @@ describe('folder times', () => {
     }
   })
 
-  it('folder entries match the disk after creating, moving and removing their children', async () => {
+  it('9b20b51: folder entries match the disk after creating, moving and removing their children', async () => {
     const root = await mkdtemp(join(tmpdir(), 'mote-folder-children-'))
     const trash = await mkdtemp(join(tmpdir(), 'mote-folder-trash-'))
     await mkdir(join(root, '.mote'))
