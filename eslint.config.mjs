@@ -27,6 +27,11 @@ const fsPaths = ['node:fs', 'node:fs/promises', 'fs', 'fs/promises'].map((name) 
   message:
     "Only src/main/vaultFs.ts changes files in the vault, because it refuses a folder that is a symlink. Get an InVault path from locate() or ensureFolder() and call createFile, overwrite or move. Write mote's own files through src/main/appData.ts."
 }))
+const lezerMarkdown = {
+  name: '@lezer/markdown',
+  message:
+    'Use markdownParser from src/core/markdown.ts. The editor, the index and rename must parse with one config.'
+}
 const electronPath = {
   name: 'electron',
   message:
@@ -156,12 +161,14 @@ export default defineConfig(
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: [...fsWriters, 'src/**/*.test.ts', ...electronFree],
-    rules: { 'no-restricted-imports': ['error', { paths: fsPaths }] }
+    rules: { 'no-restricted-imports': ['error', { paths: [...fsPaths, lezerMarkdown] }] }
   },
   {
     files: electronFree,
-    ignores: [...fsWriters, 'src/**/*.test.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: [...fsPaths, electronPath] }] }
+    ignores: [...fsWriters, 'src/**/*.test.ts', 'src/core/markdown.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [...fsPaths, electronPath, lezerMarkdown] }]
+    }
   },
   {
     files: fsWriters.filter((file) => electronFree.includes(file)),
