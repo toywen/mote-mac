@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs every check CI runs before a push leaves this machine. A failing check stops the push.
+# `npm install` points core.hooksPath here through the prepare script in package.json.
+# Skip it once with `git push --no-verify`.
+exec npm run test:all </dev/null

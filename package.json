@@ -16,6 +16,7 @@
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "install-electron && electron-builder install-app-deps && node tools/patch-electron-plist.mjs",
+    "prepare": "git config core.hooksPath .githooks",
     "build:unpack": "npm run build && electron-builder --dir",
     "build:mac": "npm run build && electron-builder --mac --dir",
     "build:dmg": "npm run build && electron-builder --mac dmg",
@@ -23,6 +24,7 @@
     "build:release": "npm run build && electron-builder --mac dmg zip --arm64 --x64 --universal",
     "test": "vitest run && node tools/compare-links.mjs tests/fixtures/vaults/links && node tools/check-docs.mjs && node tools/check-guardrails.mjs && node tools/prove-bugs.mjs --coverage",
     "test:e2e": "electron-vite build && playwright test",
+    "test:all": "npm run typecheck && npm run lint && npm test && npm run test:e2e",
     "test:bugs": "node tools/prove-bugs.mjs"
   },
   "dependencies": {
