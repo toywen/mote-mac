@@ -46,14 +46,17 @@ import { createVaultFolder, locate } from './vaultFs'
 import { openPath, showInFolder, trashPath } from './shellPaths'
 import {
   clearLastVault,
+  clearWeReadCache,
   getJournalHandler,
   openToken,
   readRecentVaults,
   readSettings,
+  readWeReadCache,
   recordRecentVault,
   removeStoredRecentVault,
   sealToken,
-  writeSettings
+  writeSettings,
+  writeWeReadCache
 } from './appData'
 import type { AppSettings, SyncSettings } from './appData'
 import { SyncController } from './syncController'
@@ -62,6 +65,7 @@ import { authenticate, type AuthSession } from './syncAuth'
 import { registerUpdaterIpc, Updater } from './updater'
 import { buildApplicationMenu } from './menu'
 import { setupCapture } from './capture'
+import { WeReadService } from './weread'
 import {
   aiBaseUrlOf,
   buildMessages,
@@ -119,6 +123,26 @@ function currentVault(dir: string): Vault {
 let currentFont: FontMode = 'kai'
 
 const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#1c1b18' : '#fcfbf8')
+
+const weRead = new WeReadService({
+  readSettings,
+  writeSettings,
+  readCache: readWeReadCache,
+  writeCache: writeWeReadCache,
+  clearCache: clearWeReadCache,
+  seal: sealToken,
+  open: openToken,
+  onChange: (view) => {
+    for (const win of windows) {
+      if (!win.isDestroyed()) win.webContents.send(channels.weReadChanged, view)
+    }
+  },
+  onSettingsChange: (view) => {
+    for (const win of windows) {
+      if (!win.isDestroyed()) win.webContents.send(channels.weReadSettingsChanged, view)
+    }
+  }
+})
 
 // The windows showing a vault, the most recently focused first.
 function windowsByFocus(): { win: BrowserWindow; dir: string }[] {
@@ -709,6 +733,15 @@ ipcMain.handle(
 ipcMain.handle(channels.countInboundLinks, (_event, dir: string, path: VaultPath) =>
   currentVault(dir).countInboundLinks(path)
 )
+ipcMain.handle(channels.getWeRead, () => weRead.view())
+ipcMain.handle(channels.refreshWeRead, () => weRead.refresh())
+ipcMain.handle(channels.getWeReadBook, (_event, bookId: string) =>
+  weRead.bookDetail(String(bookId))
+)
+ipcMain.handle(channels.getWeReadSettings, () => weRead.settingsView())
+ipcMain.handle(channels.setWeReadKey, (_event, key: string) => weRead.setKey(key))
+ipcMain.handle(channels.clearWeReadKey, () => weRead.clearKey())
+
 ipcMain.handle(channels.openExternal, async (_event, url: string) => {
   if (typeof url !== 'string' || !isAllowedExternal(url)) throw new Error('无法打开该地址')
   await shell.openExternal(url)
@@ -886,16 +919,22 @@ app.whenReady().then(async () => {
     // An unavailable vault can be selected again in the window.
   }
   Menu.setApplicationMenu(
-    buildApplicationMenu(
-      (targetWin) => {
+    buildApplicationMenu({
+      onCreateWindow: (targetWin) => {
         const win =
           (targetWin instanceof BrowserWindow ? targetWin : null) ??
           BrowserWindow.getFocusedWindow()
         const targetDir = win ? vaultDirByWebContentsId.get(win.webContents.id) : undefined
         void createWindow(targetDir)
       },
-      () => capture?.toggle()
-    )
+      onQuickCapture: () => capture?.toggle(),
+      pickVaultWindow: (targetWin) => {
+        const focused = BrowserWindow.getFocusedWindow()
+        if (focused && windows.has(focused)) return focused
+        if (targetWin instanceof BrowserWindow && windows.has(targetWin)) return targetWin
+        return windowsByFocus()[0]?.win ?? null
+      }
+    })
   )
   capture = setupCapture({
     pickVault: captureVault,
@@ -925,6 +964,7 @@ app.whenReady().then(async () => {
       void Updater.getInstance().checkForUpdates()
     }, 3000)
   app.on('activate', () => {
-    if (windows.size === 0) void createWindow()
+    if (windows.size > 0) return
+    void createWindow()
   })
 })

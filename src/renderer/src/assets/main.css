@@ -58,10 +58,10 @@
   --task-checked-l2-border: #466859;
   --task-check-l2: var(--task-check);
   /* Latin fonts come first, so Latin and Chinese each keep their own letterforms. */
-  --font-kai: 'Iowan Old Style', 'Kai', 'Kaiti SC', 'STKaiti', 'Songti SC', 'STSong', Georgia, serif;
+  --font-kai:
+    'Iowan Old Style', 'Kai', 'Kaiti SC', 'STKaiti', 'Songti SC', 'STSong', Georgia, serif;
   --font-song:
-    'Iowan Old Style', 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'STSong', Georgia,
-    serif;
+    'Iowan Old Style', 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'STSong', Georgia, serif;
   --font-hei:
     -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', Roboto,
     sans-serif;
@@ -558,7 +558,9 @@ html[data-theme='dark'] .tab-item:hover:not(.active) {
   background: #ffffff;
   color: var(--text);
   font-weight: 500;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.08),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
 }
 
 .tab-item.menu-target {
@@ -570,20 +572,26 @@ html[data-theme='dark'] .tab-item:hover:not(.active) {
   .tab-item.active {
     background: #282622;
     color: var(--text);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.35),
+      0 0 0 0.5px rgba(255, 255, 255, 0.08);
   }
 }
 
 html[data-theme='dark'] .tab-item.active {
   background: #282622;
   color: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.35),
+    0 0 0 0.5px rgba(255, 255, 255, 0.08);
 }
 
 html[data-theme='light'] .tab-item.active {
   background: #ffffff;
   color: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.08),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
 }
 
 .tab-icon {
@@ -591,7 +599,9 @@ html[data-theme='light'] .tab-item.active {
   height: 13px;
   opacity: 0.6;
   flex-shrink: 0;
-  transition: opacity 120ms ease, color 120ms ease;
+  transition:
+    opacity 120ms ease,
+    color 120ms ease;
 }
 
 .tab-item:hover .tab-icon {
@@ -1251,7 +1261,6 @@ svg.lucide {
   color: var(--text);
 }
 
-
 .relation-popover {
   position: fixed;
   top: 50px;
@@ -1894,6 +1903,94 @@ svg.lucide {
   border: none;
   display: block;
   background: var(--background);
+}
+
+/* 侧栏应用栏：笔记库文件树左边的窄栏，放 mote 独立应用的入口（如阅读窗口），纵向可加。 */
+.sidebar-with-rail {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.sidebar-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-rail {
+  width: 34px;
+  flex: 0 0 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-right: 1px solid var(--border);
+}
+
+.app-rail-btn {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    filter 140ms ease,
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-rail-btn:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+
+/* 当前窗口显示的应用（笔记）用实心强调色标出；别的应用入口是普通按钮。 */
+.app-rail-btn[aria-current='page'] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.app-rail-btn:active {
+  transform: scale(0.94);
+}
+
+/* 选中「读」时，应用栏留在最左，右侧整块是微信读书视图（不再另开窗口）。 */
+.reading-frame {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+}
+
+.reading-frame > .app-rail {
+  height: 100%;
+  /* 阅读视图自己的标题栏是 46px，按钮从它下面开始，和「笔记」模式里对齐。 */
+  padding-top: 52px;
+  background: var(--sidebar);
+  /* 标题栏左边这一小条也能拖窗口；按钮自己声明 no-drag。 */
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.reading-frame > .rw-app {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* 同步状态 */

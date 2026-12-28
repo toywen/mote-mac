@@ -184,6 +184,153 @@ export type AiEvent =
   | { id: string; kind: 'done' }
   | { id: string; kind: 'error'; message: string }
 
+// 微信读书：主进程只读读取个人阅读数据，窗口只拿到渲染好的数据和状态。
+export type WeReadPeriod = 'weekly' | 'monthly' | 'annually' | 'overall'
+
+export type WeReadBook = {
+  bookId: string
+  title: string
+  author?: string
+  category?: string
+  /** 0–100 的整数；1 是 1%。来自笔记概览的 readingProgress 或单书进度。 */
+  progress?: number
+  finishReading?: boolean
+  readUpdateTime?: number
+  secret?: boolean
+  isTop?: boolean
+  /** 划线数（笔记概览的 noteCount）。 */
+  noteCount: number
+  /** 想法和点评数（reviewCount 已包含点评）。 */
+  reviewCount: number
+  /** 只有数量，没有内容。 */
+  bookmarkCount: number
+  markedStatus?: number
+  sort?: number
+}
+
+export type WeReadAlbum = {
+  albumId: string
+  name: string
+  authorName?: string
+  trackCount?: number
+  finished?: boolean
+  finishStatus?: string
+  listenTime?: number
+  lastListenAt?: number
+  secret?: boolean
+}
+
+export type WeReadBar = { at: number; seconds: number }
+
+export type WeReadLongest = {
+  bookId?: string
+  albumId?: string
+  title: string
+  author?: string
+  seconds: number
+  tags?: string[]
+}
+
+export type WeReadCategory = { title: string; seconds?: number; ratio?: number }
+
+export type WeReadStat = { label: string; value: string }
+
+export type WeReadStats = {
+  totalReadTime?: number
+  readDays?: number
+  dayAverageReadTime?: number
+  /** 与上一周期日均的对比比例，0.2 表示增长约 20%。 */
+  compare?: number
+  /** readTimes 的分桶，按时间升序；at 是本地时间的毫秒时间戳。 */
+  bars: WeReadBar[]
+  longest: WeReadLongest[]
+  categories: WeReadCategory[]
+  readStat: WeReadStat[]
+}
+
+export type WeReadUser = { userVid?: string; name?: string; signature?: string }
+
+export type WeReadData = {
+  user: WeReadUser | null
+  books: WeReadBook[]
+  albums: WeReadAlbum[]
+  stats: Partial<Record<WeReadPeriod, WeReadStats>>
+}
+
+export type WeReadHighlight = {
+  bookmarkId: string
+  chapterUid?: number
+  chapterTitle?: string
+  text: string
+  createTime?: number
+  colorStyle?: number
+  range?: string
+}
+
+export type WeReadThought = {
+  reviewId: string
+  content: string
+  abstract?: string
+  chapterUid?: number
+  chapterTitle?: string
+  createTime?: number
+  /** 0–5，-1 为无评分。 */
+  star?: number
+  isFinish?: boolean
+  range?: string
+}
+
+export type WeReadChapter = {
+  chapterUid: number
+  chapterIdx?: number
+  title: string
+  level?: number
+}
+
+export type WeReadBookDetail = {
+  bookId: string
+  title: string
+  author?: string
+  category?: string
+  publisher?: string
+  intro?: string
+  wordCount?: number
+  /** 百分制评分，如 85。 */
+  rating?: number
+  progress?: number
+  recordReadingTime?: number
+  updateTime?: number
+  finishTime?: number
+  readingTime?: number
+  readingDays?: number
+  chapters: WeReadChapter[]
+  highlights: WeReadHighlight[]
+  thoughts: WeReadThought[]
+  counts: { noteCount: number; reviewCount: number; bookmarkCount: number }
+  updatedAt: number
+}
+
+export type WeReadErrorKind = 'offline' | 'auth' | 'gateway' | 'schema'
+
+export type WeReadStatus =
+  { kind: 'ok' } | { kind: 'no-key' } | { kind: WeReadErrorKind; message?: string }
+
+export type WeReadView = {
+  hasKey: boolean
+  status: WeReadStatus
+  data: WeReadData | null
+  /** 已经拉取过的单书内容，按 bookId 存。打开书时先显示它，再刷新。 */
+  details: Record<string, WeReadBookDetail>
+  updatedAt: number | null
+  refreshing: boolean
+}
+
+export type WeReadBookResult =
+  | { ok: true; detail: WeReadBookDetail }
+  | { ok: false; kind: WeReadErrorKind | 'no-key'; message?: string }
+
+export type WeReadSettingsView = { hasKey: boolean }
+
 // Only key availability and the selected source cross back into the window.
 export type AiKeySource = 'env' | 'saved'
 export type AiSettingsView = {
@@ -243,6 +390,7 @@ export type MenuAction =
   | 'format-bullet'
   | 'toggle-assistant'
   | 'open-today'
+  | 'open-reading'
 
 export interface MoteApi {
   getVault(): Promise<VaultInfo | null>
@@ -326,6 +474,15 @@ export interface MoteApi {
   // The panel's content height in CSS pixels. Main fits the panel to it and shows it.
   fitCapture(height: number): void
   onCaptureShown(callback: () => void): () => void
+  // 微信读书。主进程负责联网、密钥和缓存；笔记库窗口里选中「读」后经这些接口读取。
+  getWeRead(): Promise<WeReadView>
+  refreshWeRead(): Promise<WeReadView>
+  getWeReadBook(bookId: string): Promise<WeReadBookResult>
+  getWeReadSettings(): Promise<WeReadSettingsView>
+  setWeReadKey(key: string): Promise<WeReadSettingsView>
+  clearWeReadKey(): Promise<WeReadSettingsView>
+  onWeReadChanged(callback: (view: WeReadView) => void): () => void
+  onWeReadSettingsChanged(callback: (view: WeReadSettingsView) => void): () => void
 }
 
 export const channels = {
@@ -393,5 +550,13 @@ export const channels = {
   capture: 'mote:capture',
   hideCapture: 'mote:hide-capture',
   fitCapture: 'mote:fit-capture',
-  captureShown: 'mote:capture-shown'
+  captureShown: 'mote:capture-shown',
+  getWeRead: 'mote:get-weread',
+  refreshWeRead: 'mote:refresh-weread',
+  getWeReadBook: 'mote:get-weread-book',
+  getWeReadSettings: 'mote:get-weread-settings',
+  setWeReadKey: 'mote:set-weread-key',
+  clearWeReadKey: 'mote:clear-weread-key',
+  weReadChanged: 'mote:weread-changed',
+  weReadSettingsChanged: 'mote:weread-settings-changed'
 } as const

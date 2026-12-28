@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Paintbrush, RefreshCw, Sparkles, X } from 'lucide-react'
+import { BookOpen, Paintbrush, RefreshCw, Sparkles, X } from 'lucide-react'
 import {
   fontModes,
   type AiSettingsView,
@@ -8,13 +8,15 @@ import {
   type ThemeSource
 } from '../../core/ipc'
 import { AssistantSettings } from './AssistantSettings'
+import { WeReadSettings } from './WeReadSettings'
 import { SyncSettings } from './SyncSettings'
 import './preferences.css'
 
 const pages = {
   appearance: { label: '外观', Icon: Paintbrush },
   sync: { label: '同步', Icon: RefreshCw },
-  ai: { label: '助手', Icon: Sparkles }
+  ai: { label: '助手', Icon: Sparkles },
+  weread: { label: '微信读书', Icon: BookOpen }
 }
 export type SettingsPage = keyof typeof pages
 const pageOrder = Object.keys(pages) as SettingsPage[]
@@ -27,6 +29,7 @@ type Props = {
   vaultName: string
   status: SyncStatusView | null
   ai: AiSettingsView | null
+  onOpenReading: () => void
 }
 
 export function Preferences({
@@ -37,7 +40,8 @@ export function Preferences({
   font,
   vaultName,
   status,
-  ai
+  ai,
+  onOpenReading
 }: Props): React.JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null)
   const [locked, setLocked] = useState(false)
@@ -130,6 +134,7 @@ export function Preferences({
             <p>请先打开笔记库，再设置同步。</p>
           ))}
         {page === 'ai' && ai && <AssistantSettings view={ai} setLocked={setLocked} />}
+        {page === 'weread' && <WeReadSettings onOpenWindow={onOpenReading} />}
       </section>
     </dialog>
   )

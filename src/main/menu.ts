@@ -10,20 +10,32 @@ import {
 import { channels, type MenuAction } from '../core/ipc'
 import { Updater } from './updater'
 
-function sendAction(action: MenuAction, win?: BaseWindow | null): void {
+export type ApplicationMenuHost = {
+  onCreateWindow?: (win?: BaseWindow | null) => void
+  onQuickCapture?: () => void
+  // Menu actions like 新建笔记 belong to vault windows. While a window that is not one, such as
+  // 随手记, has focus they still go to the last vault window.
+  pickVaultWindow?: (win?: BaseWindow | null) => BrowserWindow | null
+}
+
+let pickVault: (win?: BaseWindow | null) => BrowserWindow | null = (win) => {
   const target =
     (win instanceof BrowserWindow ? win : null) ??
     BrowserWindow.getFocusedWindow() ??
     BrowserWindow.getAllWindows()[0]
+  return target instanceof BrowserWindow ? target : null
+}
+
+function sendAction(action: MenuAction, win?: BaseWindow | null): void {
+  const target = pickVault(win)
   if (target && !target.isDestroyed()) {
     target.webContents.send(channels.menuAction, action)
   }
 }
 
-export function buildApplicationMenu(
-  onCreateWindow?: (win?: BaseWindow | null) => void,
-  onQuickCapture?: () => void
-): Menu {
+export function buildApplicationMenu(host: ApplicationMenuHost = {}): Menu {
+  const { onCreateWindow, onQuickCapture } = host
+  if (host.pickVaultWindow) pickVault = host.pickVaultWindow
   const isMac = process.platform === 'darwin'
 
   const template: MenuItemConstructorOptions[] = [
@@ -86,9 +98,7 @@ export function buildApplicationMenu(
               {
                 label: '偏好设置...',
                 accelerator: 'CmdOrCtrl+,',
-                click: () => {
-                  sendAction('open-settings')
-                }
+                click: () => sendAction('open-settings')
               },
               { type: 'separator' as const },
               { role: 'services' as const, label: '服务' },
@@ -128,6 +138,11 @@ export function buildApplicationMenu(
           id: 'quick-capture',
           label: '随手记',
           click: () => onQuickCapture?.()
+        },
+        {
+          label: '微信读书',
+          accelerator: 'CmdOrCtrl+Shift+R',
+          click: (_item, win) => sendAction('open-reading', win)
         },
         {
           label: '快速打开...',

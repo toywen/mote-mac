@@ -9,7 +9,9 @@ import {
   type SyncStatusEvent,
   type ThemeSource,
   type ThemeState,
-  type VaultChange
+  type VaultChange,
+  type WeReadSettingsView,
+  type WeReadView
 } from '../core/ipc'
 import type { UpdateStatus } from '../core/updaterTypes'
 
@@ -127,6 +129,22 @@ const mote: MoteApi = {
     const listener = (): void => callback()
     ipcRenderer.on(channels.captureShown, listener)
     return () => ipcRenderer.off(channels.captureShown, listener)
+  },
+  getWeRead: () => ipcRenderer.invoke(channels.getWeRead),
+  refreshWeRead: () => ipcRenderer.invoke(channels.refreshWeRead),
+  getWeReadBook: (bookId) => ipcRenderer.invoke(channels.getWeReadBook, bookId),
+  getWeReadSettings: () => ipcRenderer.invoke(channels.getWeReadSettings),
+  setWeReadKey: (key) => ipcRenderer.invoke(channels.setWeReadKey, key),
+  clearWeReadKey: () => ipcRenderer.invoke(channels.clearWeReadKey),
+  onWeReadChanged: (callback) => {
+    const listener = (_event: IpcRendererEvent, view: WeReadView): void => callback(view)
+    ipcRenderer.on(channels.weReadChanged, listener)
+    return () => ipcRenderer.off(channels.weReadChanged, listener)
+  },
+  onWeReadSettingsChanged: (callback) => {
+    const listener = (_event: IpcRendererEvent, view: WeReadSettingsView): void => callback(view)
+    ipcRenderer.on(channels.weReadSettingsChanged, listener)
+    return () => ipcRenderer.off(channels.weReadSettingsChanged, listener)
   }
 }
 

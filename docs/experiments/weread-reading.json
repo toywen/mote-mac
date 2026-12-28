@@ -1,0 +1,238 @@
+{
+  "work": "/tmp/weread-spike",
+  "results": [
+    {
+      "experiment": "skill source",
+      "repo": "https://github.com/Tencent/WeChatReading",
+      "commit": "0db7d475d3fa959fa630d47b7df3fbc0c92ee3c9",
+      "commitDate": "2026-12-21T05:07:34Z",
+      "license": "Apache-2.0",
+      "version": "1.0.7",
+      "skillName": "weread-skills",
+      "markdownFiles": 11,
+      "scripts": 0,
+      "installCommand": "npx skills add Tencent/WeChatReading -g",
+      "gateway": "POST https://i.weread.qq.com/api/agent/gateway",
+      "hosts": ["i.weread.qq.com", "weread.qq.com"],
+      "thirdPartyHosts": [],
+      "auth": "Authorization: Bearer $WEREAD_API_KEY",
+      "keyPrefix": "wrk-",
+      "keySource": "environment variable WEREAD_API_KEY; fetched from https://weread.qq.com/r/weread-skills after logging in",
+      "request": {
+        "method": "POST",
+        "contentType": "application/json",
+        "paramsFlatAtTopLevel": true,
+        "requiredFields": ["api_name", "skill_version"],
+        "skillVersion": "1.0.7",
+        "identity": "injected by the gateway from the API key; no vid in the body"
+      },
+      "apiNames": {
+        "read": [
+          "/_list",
+          "/user",
+          "/shelf/sync",
+          "/user/notebooks",
+          "/book/bookmarklist",
+          "/review/list/mine",
+          "/book/bestbookmarks",
+          "/review/single",
+          "/book/info",
+          "/book/chapterinfo",
+          "/book/getprogress",
+          "/book/readinfo",
+          "/readdata/detail",
+          "/album/info",
+          "/store/search",
+          "/book/recommend",
+          "/book/similar",
+          "/discover/interact/type3",
+          "/review/list"
+        ],
+        "write": {
+          "/file/import": "uploads the full text of a local .html/.md/.markdown file to the user's WeRead shelf"
+        },
+        "uploadsUserText": {
+          "/store/search": "context carries the user's original question",
+          "/book/recommend": "context carries the user's original question and a short summary",
+          "/book/similar": "context carries the user's original question and a short summary"
+        }
+      },
+      "notes": "The skill is Markdown instructions for an agent with a shell. It expects the agent to call curl with the key from the environment. No code is shipped. upgrade_info in a reply is a non-blocking upgrade notice."
+    },
+    {
+      "experiment": "gateway without a valid key",
+      "work": "/tmp/weread-spike",
+      "probes": [
+        {
+          "case": "POST /_list with no Authorization header",
+          "status": 401,
+          "contentType": "application/json;charset=utf-8",
+          "body": { "errcode": -2010, "errlog": "C0AP57E", "errmsg": "用户不存在" }
+        },
+        {
+          "case": "POST /user with Bearer wrk-not-a-real-key-000000 and skill_version 1.0.7",
+          "status": 401,
+          "body": { "errcode": -2013, "errlog": "C9wm1ek", "errmsg": "鉴权失败" }
+        },
+        {
+          "case": "POST /_list with Bearer wrk-not-a-real-key-000000, no skill_version",
+          "status": 401,
+          "body": { "errcode": -2013, "errmsg": "鉴权失败" }
+        },
+        {
+          "case": "GET /api/agent/gateway with no Authorization header",
+          "status": 401,
+          "body": { "errcode": -2010, "errmsg": "用户不存在" }
+        },
+        {
+          "case": "POST malformed JSON with no Authorization header",
+          "status": 401,
+          "body": { "errcode": -2010, "errmsg": "用户不存在" }
+        },
+        {
+          "case": "POST /api/agent/gateway to 127.0.0.1:443 with --noproxy (connection refused)",
+          "curlExit": 7,
+          "httpCode": "000",
+          "error": "Failed to connect to i.weread.qq.com port 443"
+        }
+      ],
+      "headers": {
+        "server": "Wwebsvr",
+        "content-type": "application/json;charset=utf-8",
+        "access-control-allow-origin": "https://weread.qq.com",
+        "x-content-type-options": "nosniff"
+      },
+      "notes": "Authentication is checked before routing or parsing: a missing or malformed request without a valid key still answers 401. Real account probes were not run: field meanings come from the skill docs. The design has the key entered in mote settings (Preferences, WeRead page), not an environment variable."
+    },
+    {
+      "experiment": "failure classification",
+      "client": "local mock server; fetch with a 3 s timeout",
+      "rows": [
+        { "case": "200 ok JSON with expected field", "kind": "ok", "status": 200 },
+        {
+          "case": "401 errcode -2013",
+          "kind": "auth",
+          "status": 401,
+          "errcode": -2013,
+          "errmsg": "鉴权失败"
+        },
+        {
+          "case": "200 text/html maintenance page",
+          "kind": "bad_response",
+          "status": 200,
+          "contentType": "text/html;charset=utf-8"
+        },
+        { "case": "200 {} empty JSON", "kind": "schema_mismatch", "status": 200, "keys": [] },
+        {
+          "case": "200 JSON with data instead of books",
+          "kind": "schema_mismatch",
+          "status": 200,
+          "keys": ["errcode", "data"]
+        },
+        { "case": "200 application/json truncated body", "kind": "bad_response", "status": 200 },
+        { "case": "500 text/plain", "kind": "http_error", "status": 500 },
+        {
+          "case": "200 errcode -9999",
+          "kind": "gateway_error",
+          "status": 200,
+          "errcode": -9999,
+          "errmsg": "未知错误"
+        },
+        {
+          "case": "connection refused (127.0.0.1:9)",
+          "kind": "offline",
+          "error": "TypeError",
+          "cause": "bad port"
+        },
+        { "case": "unresolvable host", "kind": "offline", "error": "TimeoutError" }
+      ]
+    },
+    {
+      "experiment": "generated note in a disposable vault",
+      "run": "20261228-050211-9f21",
+      "vault": "/var/folders/9n/7735q74j5f303djwy85xck9c0000gn/T/mote-verify/20261228-050211-9f21/vault",
+      "vaultConfig": { "alwaysUpdateLinks": true },
+      "generated": {
+        "path": "微信读书/深度工作.md",
+        "frontmatter": { "source": "weread", "bookId": "695233", "generated": true },
+        "body": "frontmatter, heading 深度工作, blockquote 流水线上的第一盏灯，是注意力被重新分配的地方。, bullet 2026-12-20 流水线上的第一盏灯很关键"
+      },
+      "fileTree": {
+        "folderShown": true,
+        "rowWhenExpanded": "treeitem 深度工作 [level=2]",
+        "observedOrder": ["附件", "微信读书", "项目", "带BOM", "欢迎", "无结尾换行", "CRLF笔记"]
+      },
+      "search": {
+        "query": "流水线上的第一盏灯",
+        "result": "1 篇笔记，2 处",
+        "hits": ["blockquote hit", "bullet hit"]
+      },
+      "rename": {
+        "from": "微信读书/深度工作.md",
+        "to": "微信读书/深度工作-改名.md",
+        "otherNoteBefore": "参考 [[深度工作]] 的划线。",
+        "otherNoteAfter": "参考 [[深度工作-改名]] 的划线。",
+        "fallback": "mote rewrote the link in 读书链接.md without asking"
+      },
+      "regenerateOriginalPath": {
+        "wrote": "微信读书/深度工作.md",
+        "filesAfter": ["微信读书/深度工作-改名.md", "微信读书/深度工作.md"],
+        "searchQuery": "流水线",
+        "result": "2 篇笔记，3 处"
+      },
+      "notes": "Writing a generated note at its original path after the user renamed it leaves a duplicate. The rewritten copy keeps its own content."
+    },
+    {
+      "experiment": "generated note under two-device sync",
+      "harness": "two real Vault + Sync devices against the local mote-sync server, generated files written outside Vault.writeFile",
+      "rows": [
+        {
+          "case": "generated on 甲, synced to 乙",
+          "result": "乙 has 微信读书/深度工作.md with identical bytes",
+          "conflictFiles": []
+        },
+        {
+          "case": "both devices write the same generated bytes",
+          "result": "one file on each device, no conflict",
+          "conflictFiles": []
+        },
+        {
+          "case": "甲 writes progress 50, 乙 writes progress 45 at the same time",
+          "result": "both devices end with one line-merged file",
+          "mergedBodyExcerpt": "进度 45%\n进度 50%",
+          "tailExcerpt": "乙独立生成\n甲更新",
+          "conflictFiles": []
+        },
+        {
+          "case": "乙 user-edits the generated note, then 甲 regenerates the whole file",
+          "result": "乙's added line 用户补的一句感想 is gone from both devices after sync",
+          "finalBExcerpt": "进度 60% ... 甲再次更新"
+        },
+        {
+          "case": "甲 renames the generated note to 深度工作-标注版.md, then 甲 regenerates the original path",
+          "result": "both devices have 深度工作-标注版.md and 深度工作.md",
+          "files": ["深度工作-标注版.md", "深度工作.md"]
+        }
+      ],
+      "notes": "Sync treats generated notes as ordinary notes. Concurrent regenerations merge line by line instead of producing a conflict file. A user edit to a generated note can be overwritten by the next regeneration."
+    },
+    {
+      "experiment": "skill install layout",
+      "source": "https://github.com/vercel-labs/skills (skills@1.12.2 docs) and observed directories on this Mac",
+      "docs": {
+        "globalInstall": "npx skills add <owner/repo> -g installs to the user directory",
+        "canonicalCopy": "~/.agents/skills/<name>/",
+        "agentEntry": "symlinks from agent directories such as ~/.claude/skills/<name> by default; --copy makes independent copies",
+        "globalLock": "~/.agents/.skill-lock.json",
+        "update": "npx skills update; public GitHub updates check skills.sh audits",
+        "telemetry": "skills.sh audit checks are skipped with DO_NOT_TRACK=1 or DISABLE_TELEMETRY=1"
+      },
+      "observed": {
+        "~/.agents/skills": ["reverse-engineer-anything"],
+        "~/.claude/skills": "symlink to ~/.codex/skills on this Mac",
+        "installedSkillFiles": "SKILL.md and references/ only; no executable code"
+      },
+      "notRun": "Installing WeChatReading into a throwaway HOME with npx was blocked by the auto mode classifier; layout is from the CLI docs and observed directories."
+    }
+  ]
+}

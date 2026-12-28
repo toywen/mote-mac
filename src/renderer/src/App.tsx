@@ -42,6 +42,7 @@ import { MenuLayer } from './MenuLayer'
 import { NoteEditor } from './NoteEditor'
 import { PdfViewer } from './PdfViewer'
 import { QuickOpen } from './QuickOpen'
+import { ReadingApp } from './ReadingApp'
 import { SearchPanel } from './SearchPanel'
 import { Preferences, type SettingsPage } from './Preferences'
 import { syncStatusDetail, syncStatusText } from './syncText'
@@ -96,6 +97,9 @@ function App(): React.JSX.Element {
   const sidebarAction = sidebarOpen ? '收起文件树' : '展开文件树'
   const [quickOpen, setQuickOpen] = useState(false)
   const [sidebarView, setSidebarView] = useState<'files' | 'search'>('files')
+  // 侧栏应用栏选中的应用。笔记是默认应用；读是笔记库窗口里的微信读书视图，不另开窗口。
+  // 记下「读」属于哪本笔记库的窗口：换库、关库或移除密钥时没有这个值，自然回到笔记。
+  const [readingInVault, setReadingInVault] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchFocus, setSearchFocus] = useState(0)
   const [backlinksOpen, setBacklinksOpen] = useState(false)
@@ -106,6 +110,25 @@ function App(): React.JSX.Element {
   // The pane stays mounted once opened, so closing it keeps the conversation for this window.
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [assistantMounted, setAssistantMounted] = useState(false)
+  // The rail's reading entry appears only after a WeRead key is saved, and follows the key
+  // as it is saved or removed in preferences.
+  const [weReadHasKey, setWeReadHasKey] = useState(false)
+  useEffect(() => {
+    let initial = true
+    const off = window.mote.onWeReadSettingsChanged((view) => {
+      initial = false
+      setWeReadHasKey(view.hasKey)
+      if (!view.hasKey) setReadingInVault(null)
+    })
+    void window.mote.getWeReadSettings().then((view) => {
+      if (initial) setWeReadHasKey(view.hasKey)
+    })
+    return () => {
+      initial = false
+      off()
+    }
+  }, [])
+  const readingActive = Boolean(vault && weReadHasKey && readingInVault === vault.dir)
   const [aiSettings, setAiSettings] = useState<AiSettingsView | null>(null)
   const needsAi = assistantMounted || settingsPage === 'ai'
   useEffect(() => {
@@ -297,9 +320,23 @@ function App(): React.JSX.Element {
   useEffect(() => {
     function keyDown(event: KeyboardEvent): void {
       if (settingsPage) return
+      const inReading = readingActive
       if (event.metaKey && !event.shiftKey && !event.altKey && event.code === 'Comma') {
         event.preventDefault()
-        setSettingsPage('appearance')
+        setSettingsPage(inReading ? 'weread' : 'appearance')
+      } else if (inReading) {
+        // The editor's shortcuts do nothing over the reading app; theme and font still change.
+        if (event.metaKey && event.shiftKey && !event.altKey && event.code === 'KeyD') {
+          event.preventDefault()
+          void window.mote?.toggleTheme?.()
+        } else if (event.metaKey && event.shiftKey && !event.altKey && event.code === 'KeyK') {
+          event.preventDefault()
+          if (window.mote?.toggleFont) {
+            void window.mote.toggleFont()
+          } else {
+            setFontMode(nextFont)
+          }
+        }
       } else if (event.metaKey && !event.shiftKey && !event.altKey && event.code === 'KeyN') {
         event.preventDefault()
         setSidebarOpen(true)
@@ -374,12 +411,21 @@ function App(): React.JSX.Element {
     }
     window.addEventListener('keydown', keyDown, true)
     return () => window.removeEventListener('keydown', keyDown, true)
-  }, [settingsPage, doc?.path])
+  }, [settingsPage, doc?.path, readingActive])
 
   useEffect(() => {
     if (!window.mote?.onMenuAction) return
     const offMenu = window.mote.onMenuAction((action) => {
       if (settingsPage && action !== 'toggle-theme' && action !== 'toggle-font') return
+      if (action === 'open-reading') {
+        if (weReadHasKey && vault) setReadingInVault(vault.dir)
+        return
+      }
+      if (action === 'open-settings') {
+        setSettingsPage(readingActive ? 'weread' : 'appearance')
+        return
+      }
+      if (readingActive && action !== 'toggle-theme' && action !== 'toggle-font') return
       switch (action) {
         case 'new-note':
           setSidebarOpen(true)
@@ -469,9 +515,6 @@ function App(): React.JSX.Element {
         case 'toggle-theme':
           void window.mote?.toggleTheme?.()
           break
-        case 'open-settings':
-          setSettingsPage('appearance')
-          break
         case 'toggle-assistant':
           if (vault) toggleAssistant()
           break
@@ -490,7 +533,7 @@ function App(): React.JSX.Element {
       }
     })
     return () => offMenu()
-  }, [doc, vault, mode, busy, toggleAssistant, settingsPage])
+  }, [doc, vault, mode, busy, toggleAssistant, settingsPage, readingActive, weReadHasKey])
 
   const vaultName = vault ? vault.dir.split('/').pop() || '/' : ''
   // The vault row's buttons and the ⋯ menu that holds the ones a narrow sidebar has no room for.
@@ -532,6 +575,38 @@ function App(): React.JSX.Element {
     )
   )
 
+  const appRail = (
+    <nav className="app-rail" aria-label="应用">
+      <button
+        type="button"
+        className="app-rail-btn"
+        title="笔记"
+        aria-label="笔记"
+        aria-current={readingActive ? undefined : 'page'}
+        onClick={() => {
+          setReadingInVault(null)
+          setSidebarView('files')
+        }}
+      >
+        笔
+      </button>
+      {weReadHasKey && (
+        <button
+          type="button"
+          className="app-rail-btn"
+          title="微信读书（⇧⌘R）"
+          aria-label="微信读书"
+          aria-current={readingActive ? 'page' : undefined}
+          onClick={() => {
+            if (vault) setReadingInVault(vault.dir)
+          }}
+        >
+          读
+        </button>
+      )}
+    </nav>
+  )
+
   return (
     <div
       className={[
@@ -544,426 +619,450 @@ function App(): React.JSX.Element {
         vault ? ({ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties) : undefined
       }
     >
-      {vault && (
-        <aside id="file-sidebar" className="pane sidebar" aria-label="侧栏">
-          <header className="pane-header" />
-          {sidebarView === 'search' && (
-            <SearchPanel
-              key={vault.dir}
-              query={searchQuery}
-              onQuery={setSearchQuery}
-              focusId={searchFocus}
-              onClose={() => setSidebarView('files')}
-            />
-          )}
-          {sidebarView === 'files' && (
-            <>
-              <div
-                className="vault-header"
-                onContextMenu={(e) => {
-                  if (e.target instanceof HTMLElement && e.target.closest('button')) {
-                    return
-                  }
-                  e.preventDefault()
-                  fileTreeRef.current?.openRootContextMenu(e.clientX, e.clientY)
-                }}
-              >
-                <button
-                  type="button"
-                  className={`vault-switcher-trigger ${vaultMenuPos ? 'is-open' : ''}`}
-                  title={`切换或管理笔记库：${vault.dir}（⌘⇧O）`}
-                  aria-label={`当前笔记库 ${vaultName}，点击切换`}
-                  aria-haspopup="menu"
-                  aria-expanded={Boolean(vaultMenuPos)}
-                  onClick={(e) => {
-                    if (vaultMenuPos) {
-                      setVaultMenuPos(null)
-                    } else {
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      setVaultMenuPos({ top: rect.bottom + 4, left: Math.max(8, rect.left) })
-                    }
-                  }}
-                >
-                  <span className="vault-seal" aria-hidden="true">
-                    {vaultName.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="vault-name-text">{vaultName}</span>
-                  <ChevronDown size={13} strokeWidth={1.8} className="vault-chevron" />
-                </button>
-                <div className="vault-actions">
-                  <button
-                    className="icon-button in-more"
-                    type="button"
-                    title="搜索（⌘⇧F）"
-                    aria-label="搜索"
-                    onClick={openSearch}
-                  >
-                    <Search size={14} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    className={`icon-button in-more ${sortMenuPos ? 'is-active' : ''}`}
-                    type="button"
-                    title={`排序方式：${sortLabels[sortOrder]}`}
-                    aria-label="更改排序方式"
-                    aria-haspopup="menu"
-                    aria-expanded={Boolean(sortMenuPos)}
-                    onClick={(e) => {
-                      if (sortMenuPos) {
-                        setSortMenuPos(null)
-                      } else {
-                        const rect = e.currentTarget.getBoundingClientRect()
-                        setSortMenuPos({
-                          top: rect.bottom + 4,
-                          left: Math.max(8, Math.min(rect.left - 40, window.innerWidth - 170))
-                        })
-                      }
-                    }}
-                  >
-                    <ArrowUpDown size={14} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    className="icon-button in-more"
-                    type="button"
-                    title="定位当前笔记"
-                    aria-label="定位当前笔记"
-                    disabled={!doc}
-                    onClick={locateCurrentNote}
-                  >
-                    <Locate size={14} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    className="icon-button"
-                    type="button"
-                    title="新建笔记（⌘N）"
-                    aria-label="新建笔记"
-                    onClick={() => void fileTreeRef.current?.createNote()}
-                  >
-                    <FilePlus size={14} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    className="icon-button in-more"
-                    type="button"
-                    title="新建文件夹"
-                    aria-label="新建文件夹"
-                    onClick={() => void fileTreeRef.current?.createFolder()}
-                  >
-                    <FolderPlus size={14} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    className={`icon-button vault-more ${moreMenuPos ? 'is-active' : ''}`}
-                    type="button"
-                    title="更多"
-                    aria-label="更多操作"
-                    aria-haspopup="menu"
-                    aria-expanded={Boolean(moreMenuPos)}
-                    onClick={(e) => {
-                      if (moreMenuPos) {
-                        setMoreMenuPos(null)
-                      } else {
-                        const rect = e.currentTarget.getBoundingClientRect()
-                        // It opens to the right, over the editor: a narrow sidebar has no room for it.
-                        setMoreMenuPos({
-                          top: rect.bottom + 4,
-                          left: Math.max(8, Math.min(rect.left, window.innerWidth - 240))
-                        })
-                      }
-                    }}
-                  >
-                    <Ellipsis size={14} strokeWidth={1.5} />
-                  </button>
+      {vault && readingActive ? (
+        <div className="reading-frame">
+          {appRail}
+          <ReadingApp onOpenSettings={() => setSettingsPage('weread')} />
+        </div>
+      ) : (
+        <>
+          {vault && (
+            <aside id="file-sidebar" className="pane sidebar" aria-label="侧栏">
+              <header className="pane-header" />
+              <div className="sidebar-with-rail">
+                {appRail}
+                <div className="sidebar-main">
+                  {sidebarView === 'search' && (
+                    <SearchPanel
+                      key={vault.dir}
+                      query={searchQuery}
+                      onQuery={setSearchQuery}
+                      focusId={searchFocus}
+                      onClose={() => setSidebarView('files')}
+                    />
+                  )}
+                  {sidebarView === 'files' && (
+                    <>
+                      <div
+                        className="vault-header"
+                        onContextMenu={(e) => {
+                          if (e.target instanceof HTMLElement && e.target.closest('button')) {
+                            return
+                          }
+                          e.preventDefault()
+                          fileTreeRef.current?.openRootContextMenu(e.clientX, e.clientY)
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className={`vault-switcher-trigger ${vaultMenuPos ? 'is-open' : ''}`}
+                          title={`切换或管理笔记库：${vault.dir}（⌘⇧O）`}
+                          aria-label={`当前笔记库 ${vaultName}，点击切换`}
+                          aria-haspopup="menu"
+                          aria-expanded={Boolean(vaultMenuPos)}
+                          onClick={(e) => {
+                            if (vaultMenuPos) {
+                              setVaultMenuPos(null)
+                            } else {
+                              const rect = e.currentTarget.getBoundingClientRect()
+                              setVaultMenuPos({
+                                top: rect.bottom + 4,
+                                left: Math.max(8, rect.left)
+                              })
+                            }
+                          }}
+                        >
+                          <span className="vault-seal" aria-hidden="true">
+                            {vaultName.slice(0, 1).toUpperCase()}
+                          </span>
+                          <span className="vault-name-text">{vaultName}</span>
+                          <ChevronDown size={13} strokeWidth={1.8} className="vault-chevron" />
+                        </button>
+                        <div className="vault-actions">
+                          <button
+                            className="icon-button in-more"
+                            type="button"
+                            title="搜索（⌘⇧F）"
+                            aria-label="搜索"
+                            onClick={openSearch}
+                          >
+                            <Search size={14} strokeWidth={1.5} />
+                          </button>
+                          <button
+                            className={`icon-button in-more ${sortMenuPos ? 'is-active' : ''}`}
+                            type="button"
+                            title={`排序方式：${sortLabels[sortOrder]}`}
+                            aria-label="更改排序方式"
+                            aria-haspopup="menu"
+                            aria-expanded={Boolean(sortMenuPos)}
+                            onClick={(e) => {
+                              if (sortMenuPos) {
+                                setSortMenuPos(null)
+                              } else {
+                                const rect = e.currentTarget.getBoundingClientRect()
+                                setSortMenuPos({
+                                  top: rect.bottom + 4,
+                                  left: Math.max(
+                                    8,
+                                    Math.min(rect.left - 40, window.innerWidth - 170)
+                                  )
+                                })
+                              }
+                            }}
+                          >
+                            <ArrowUpDown size={14} strokeWidth={1.5} />
+                          </button>
+                          <button
+                            className="icon-button in-more"
+                            type="button"
+                            title="定位当前笔记"
+                            aria-label="定位当前笔记"
+                            disabled={!doc}
+                            onClick={locateCurrentNote}
+                          >
+                            <Locate size={14} strokeWidth={1.5} />
+                          </button>
+                          <button
+                            className="icon-button"
+                            type="button"
+                            title="新建笔记（⌘N）"
+                            aria-label="新建笔记"
+                            onClick={() => void fileTreeRef.current?.createNote()}
+                          >
+                            <FilePlus size={14} strokeWidth={1.5} />
+                          </button>
+                          <button
+                            className="icon-button in-more"
+                            type="button"
+                            title="新建文件夹"
+                            aria-label="新建文件夹"
+                            onClick={() => void fileTreeRef.current?.createFolder()}
+                          >
+                            <FolderPlus size={14} strokeWidth={1.5} />
+                          </button>
+                          <button
+                            className={`icon-button vault-more ${moreMenuPos ? 'is-active' : ''}`}
+                            type="button"
+                            title="更多"
+                            aria-label="更多操作"
+                            aria-haspopup="menu"
+                            aria-expanded={Boolean(moreMenuPos)}
+                            onClick={(e) => {
+                              if (moreMenuPos) {
+                                setMoreMenuPos(null)
+                              } else {
+                                const rect = e.currentTarget.getBoundingClientRect()
+                                // It opens to the right, over the editor: a narrow sidebar has no room for it.
+                                setMoreMenuPos({
+                                  top: rect.bottom + 4,
+                                  left: Math.max(8, Math.min(rect.left, window.innerWidth - 240))
+                                })
+                              }
+                            }}
+                          >
+                            <Ellipsis size={14} strokeWidth={1.5} />
+                          </button>
+                        </div>
+                      </div>
+                      {moreMenuPos && (
+                        <MenuLayer onClose={closeMoreMenu}>
+                          <ul
+                            className="context-menu"
+                            style={{
+                              position: 'fixed',
+                              top: moreMenuPos.top,
+                              left: moreMenuPos.left
+                            }}
+                            role="menu"
+                            aria-label="更多操作"
+                          >
+                            <li role="none">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="context-menu-item"
+                                onClick={() => {
+                                  setMoreMenuPos(null)
+                                  openSearch()
+                                }}
+                              >
+                                <Search size={13} strokeWidth={1.5} />
+                                <span className="context-menu-label">搜索</span>
+                                <span className="context-menu-shortcut">⌘⇧F</span>
+                              </button>
+                            </li>
+                            <li role="none">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="context-menu-item"
+                                disabled={!doc}
+                                onClick={() => {
+                                  setMoreMenuPos(null)
+                                  locateCurrentNote()
+                                }}
+                              >
+                                <Locate size={13} strokeWidth={1.5} />
+                                <span className="context-menu-label">定位当前笔记</span>
+                                <span className="context-menu-shortcut">⌘⇧J</span>
+                              </button>
+                            </li>
+                            <li role="none">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="context-menu-item"
+                                onClick={() => {
+                                  setMoreMenuPos(null)
+                                  void fileTreeRef.current?.createFolder()
+                                }}
+                              >
+                                <FolderPlus size={13} strokeWidth={1.5} />
+                                <span className="context-menu-label">新建文件夹</span>
+                              </button>
+                            </li>
+                            <li className="context-menu-separator" role="separator" />
+                            {sortOptions}
+                          </ul>
+                        </MenuLayer>
+                      )}
+                      {sortMenuPos && (
+                        <MenuLayer onClose={closeSortMenu}>
+                          <ul
+                            className="context-menu"
+                            style={{
+                              position: 'fixed',
+                              top: sortMenuPos.top,
+                              left: sortMenuPos.left
+                            }}
+                            role="menu"
+                            aria-label="排序选项"
+                          >
+                            {sortOptions}
+                          </ul>
+                        </MenuLayer>
+                      )}
+                      <nav
+                        className="tree-scroll"
+                        aria-label="笔记库"
+                        onContextMenu={(e) => {
+                          if (e.target instanceof HTMLElement && e.target.closest('.tree-row')) {
+                            return
+                          }
+                          e.preventDefault()
+                          fileTreeRef.current?.openRootContextMenu(e.clientX, e.clientY)
+                        }}
+                      >
+                        <FileTree
+                          ref={fileTreeRef}
+                          vault={vault}
+                          selected={doc?.path}
+                          sortOrder={sortOrder}
+                        />
+                      </nav>
+                    </>
+                  )}
                 </div>
               </div>
-              {moreMenuPos && (
-                <MenuLayer onClose={closeMoreMenu}>
-                  <ul
-                    className="context-menu"
-                    style={{ position: 'fixed', top: moreMenuPos.top, left: moreMenuPos.left }}
-                    role="menu"
-                    aria-label="更多操作"
-                  >
-                    <li role="none">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="context-menu-item"
-                        onClick={() => {
-                          setMoreMenuPos(null)
-                          openSearch()
-                        }}
-                      >
-                        <Search size={13} strokeWidth={1.5} />
-                        <span className="context-menu-label">搜索</span>
-                        <span className="context-menu-shortcut">⌘⇧F</span>
-                      </button>
-                    </li>
-                    <li role="none">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="context-menu-item"
-                        disabled={!doc}
-                        onClick={() => {
-                          setMoreMenuPos(null)
-                          locateCurrentNote()
-                        }}
-                      >
-                        <Locate size={13} strokeWidth={1.5} />
-                        <span className="context-menu-label">定位当前笔记</span>
-                        <span className="context-menu-shortcut">⌘⇧J</span>
-                      </button>
-                    </li>
-                    <li role="none">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="context-menu-item"
-                        onClick={() => {
-                          setMoreMenuPos(null)
-                          void fileTreeRef.current?.createFolder()
-                        }}
-                      >
-                        <FolderPlus size={13} strokeWidth={1.5} />
-                        <span className="context-menu-label">新建文件夹</span>
-                      </button>
-                    </li>
-                    <li className="context-menu-separator" role="separator" />
-                    {sortOptions}
-                  </ul>
-                </MenuLayer>
-              )}
-              {sortMenuPos && (
-                <MenuLayer onClose={closeSortMenu}>
-                  <ul
-                    className="context-menu"
-                    style={{
-                      position: 'fixed',
-                      top: sortMenuPos.top,
-                      left: sortMenuPos.left
-                    }}
-                    role="menu"
-                    aria-label="排序选项"
-                  >
-                    {sortOptions}
-                  </ul>
-                </MenuLayer>
-              )}
-              <nav
-                className="tree-scroll"
-                aria-label="笔记库"
-                onContextMenu={(e) => {
-                  if (e.target instanceof HTMLElement && e.target.closest('.tree-row')) {
-                    return
-                  }
-                  e.preventDefault()
-                  fileTreeRef.current?.openRootContextMenu(e.clientX, e.clientY)
-                }}
-              >
-                <FileTree
-                  ref={fileTreeRef}
-                  vault={vault}
-                  selected={doc?.path}
-                  sortOrder={sortOrder}
-                />
-              </nav>
-            </>
+              <div className="sidebar-footer">
+                <button
+                  type="button"
+                  className={`sync-status is-${syncStatus?.state ?? 'unset'}`}
+                  title={syncStatusDetail(syncStatus) || '同步设置'}
+                  aria-label={`${syncStatusText(syncStatus)}，打开同步设置`}
+                  onClick={() => setSettingsPage('sync')}
+                >
+                  <RefreshCw
+                    size={12}
+                    strokeWidth={1.6}
+                    className={syncStatus?.state === 'syncing' ? 'is-spinning' : undefined}
+                  />
+                  <span>{syncStatusText(syncStatus)}</span>
+                </button>
+                <button
+                  className="icon-button"
+                  type="button"
+                  title="偏好设置（⌘,）"
+                  aria-label="偏好设置"
+                  onClick={() => setSettingsPage('appearance')}
+                >
+                  <Settings size={16} />
+                </button>
+              </div>
+            </aside>
           )}
-          <div className="sidebar-footer">
-            <button
-              type="button"
-              className={`sync-status is-${syncStatus?.state ?? 'unset'}`}
-              title={syncStatusDetail(syncStatus) || '同步设置'}
-              aria-label={`${syncStatusText(syncStatus)}，打开同步设置`}
-              onClick={() => setSettingsPage('sync')}
-            >
-              <RefreshCw
-                size={12}
-                strokeWidth={1.6}
-                className={syncStatus?.state === 'syncing' ? 'is-spinning' : undefined}
-              />
-              <span>{syncStatusText(syncStatus)}</span>
-            </button>
-            <button
-              className="icon-button"
-              type="button"
-              title="偏好设置（⌘,）"
-              aria-label="偏好设置"
-              onClick={() => setSettingsPage('appearance')}
-            >
-              <Settings size={16} />
-            </button>
-          </div>
-        </aside>
-      )}
-      {vault && sidebarOpen && (
-        <div
-          role="separator"
-          tabIndex={0}
-          aria-orientation="vertical"
-          aria-label="调整侧栏宽度"
-          aria-valuemin={MIN_SIDEBAR_WIDTH}
-          aria-valuemax={MAX_SIDEBAR_WIDTH}
-          aria-valuenow={sidebarWidth}
-          title="拖拽调整侧栏宽度，双击还原默认"
-          className="sidebar-resizer"
-          onPointerDown={startSidebarResize}
-          onDoubleClick={resetSidebarWidth}
-          onKeyDown={handleResizerKeyDown}
-        />
-      )}
-      <main className="pane editor" aria-label="编辑器">
-        {vault && (
-          <header className="pane-header">
-            <div className="editor-title">
-              <button
-                className={`icon-button sidebar-toggle ${sidebarOpen ? 'is-active' : ''}`}
-                type="button"
-                title={sidebarAction}
-                aria-label={sidebarAction}
-                aria-expanded={sidebarOpen}
-                aria-controls="file-sidebar"
-                onClick={() => setSidebarOpen((open) => !open)}
-              >
-                <PanelLeft size={16} strokeWidth={1.5} />
-              </button>
-              <TabBar
-                tabs={tabs}
-                today={today}
-                activePath={doc?.path}
-                onNewPanel={() => void workspace.newPanel()}
-                onLocate={(path) => {
-                  setSidebarOpen(true)
-                  setSidebarView('files')
-                  fileTreeRef.current?.reveal(path)
-                }}
-              />
-            </div>
-            <div className="editor-actions">
-              {doc?.kind === 'clean' && doc.baseHash === null && (
-                <span className="pending-hint" title={`写下第一个字后，才新建 ${doc.path}`}>
-                  写下第一个字后新建
-                </span>
-              )}
-              <button
-                className={`icon-button ${assistantOpen ? 'is-active' : ''}`}
-                type="button"
-                title={assistantOpen ? '关闭助手（⇧⌘A）' : '打开助手（⇧⌘A）'}
-                aria-label={assistantOpen ? '关闭助手' : '打开助手'}
-                aria-expanded={assistantOpen}
-                onClick={toggleAssistant}
-              >
-                <Sparkles size={15} strokeWidth={1.5} />
-              </button>
-              {doc && backlinks?.path === doc.path && backlinks.hits.length > 0 && (
-                <button
-                  type="button"
-                  className="title-relation-badge"
-                  onClick={() => setBacklinksOpen((open) => !open)}
-                  title={`反向链接 (${backlinks.hits.length})`}
-                  aria-expanded={backlinksOpen}
-                >
-                  <span className="hit-count" role="status" aria-label="反向链接数">
-                    {backlinks.hits.length}
-                  </span>
-                  <span>处引用</span>
-                </button>
-              )}
-              {doc && (doc.kind === 'html' || doc.kind === 'image' || doc.kind === 'pdf') && (
-                <button
-                  className="icon-button"
-                  type="button"
-                  title="在系统默认应用中打开"
-                  aria-label="在系统默认应用中打开"
-                  onClick={() => void workspace.openFile(doc.path)}
-                >
-                  <ExternalLink size={16} strokeWidth={1.5} />
-                </button>
-              )}
-              {doc && doc.kind !== 'html' && doc.kind !== 'image' && doc.kind !== 'pdf' && (
-                <button
-                  className="icon-button"
-                  type="button"
-                  title={`${modeAction}（⌘E）`}
-                  aria-label={modeAction}
-                  onClick={() => workspace.toggleMode()}
-                >
-                  {mode === 'live' ? (
-                    <BookOpen size={16} strokeWidth={1.5} />
-                  ) : (
-                    <PencilLine size={16} strokeWidth={1.5} />
-                  )}
-                </button>
-              )}
-            </div>
-          </header>
-        )}
-        <UpdateNotification />
-        {error && (
-          <div className="notice" role="alert">
-            <span>{error}</span>
-            {doc?.kind === 'dirty' && (
-              <button type="button" onClick={() => void workspace.save()}>
-                重试保存
-              </button>
-            )}
-          </div>
-        )}
-        {doc?.kind === 'conflict' && (
-          <section className="notice conflict" aria-label="外部修改冲突">
-            <h2 role="alert">检测到外部修改</h2>
-            <div className="actions">
-              <button type="button" onClick={() => void workspace.save(true)}>
-                保留我的修改
-              </button>
-              <button type="button" onClick={() => void workspace.useDisk()}>
-                使用磁盘版本
-              </button>
-            </div>
-            <details>
-              <summary>查看磁盘版本</summary>
-              <pre>{doc.disk?.text ?? '笔记已从磁盘删除'}</pre>
-            </details>
-          </section>
-        )}
-        {doc && doc.kind !== 'missing' ? (
-          doc.kind === 'html' ? (
-            <HtmlViewer key={doc.path} path={doc.path} revision={revision} />
-          ) : doc.kind === 'image' ? (
-            <ImageViewer key={doc.path} path={doc.path} revision={revision} />
-          ) : doc.kind === 'pdf' ? (
-            <PdfViewer key={doc.path} path={doc.path} revision={revision} />
-          ) : (
-            <NoteEditor
-              key={doc.session}
-              path={doc.path}
-              source={doc.source}
-              locked={busy}
-              selection={selection}
-              mode={mode}
-              links={links}
-              vault={vault}
+          {vault && sidebarOpen && (
+            <div
+              role="separator"
+              tabIndex={0}
+              aria-orientation="vertical"
+              aria-label="调整侧栏宽度"
+              aria-valuemin={MIN_SIDEBAR_WIDTH}
+              aria-valuemax={MAX_SIDEBAR_WIDTH}
+              aria-valuenow={sidebarWidth}
+              title="拖拽调整侧栏宽度，双击还原默认"
+              className="sidebar-resizer"
+              onPointerDown={startSidebarResize}
+              onDoubleClick={resetSidebarWidth}
+              onKeyDown={handleResizerKeyDown}
             />
-          )
-        ) : vault ? (
-          <div className="empty">
-            {doc
-              ? isHtmlPath(doc.path)
-                ? '文件已从磁盘删除'
-                : '笔记已从磁盘删除'
-              : '选择一篇笔记'}
-          </div>
-        ) : !busy ? (
-          <WelcomeView
-            onCreateVault={() => setCreateVaultMode('normal')}
-            onChooseVault={() => void workspace.chooseVault()}
-            onOpenRecent={(dir) => void workspace.openVault(dir)}
-            onSyncRestore={() => setCreateVaultMode('sync-restore')}
-            onToggleTheme={() => void window.mote?.toggleTheme?.()}
-          />
-        ) : (
-          <div className="empty" />
-        )}
-      </main>
-      {vault && assistantMounted && (
+          )}
+          <main className="pane editor" aria-label="编辑器">
+            {vault && (
+              <header className="pane-header">
+                <div className="editor-title">
+                  <button
+                    className={`icon-button sidebar-toggle ${sidebarOpen ? 'is-active' : ''}`}
+                    type="button"
+                    title={sidebarAction}
+                    aria-label={sidebarAction}
+                    aria-expanded={sidebarOpen}
+                    aria-controls="file-sidebar"
+                    onClick={() => setSidebarOpen((open) => !open)}
+                  >
+                    <PanelLeft size={16} strokeWidth={1.5} />
+                  </button>
+                  <TabBar
+                    tabs={tabs}
+                    today={today}
+                    activePath={doc?.path}
+                    onNewPanel={() => void workspace.newPanel()}
+                    onLocate={(path) => {
+                      setSidebarOpen(true)
+                      setSidebarView('files')
+                      fileTreeRef.current?.reveal(path)
+                    }}
+                  />
+                </div>
+                <div className="editor-actions">
+                  {doc?.kind === 'clean' && doc.baseHash === null && (
+                    <span className="pending-hint" title={`写下第一个字后，才新建 ${doc.path}`}>
+                      写下第一个字后新建
+                    </span>
+                  )}
+                  <button
+                    className={`icon-button ${assistantOpen ? 'is-active' : ''}`}
+                    type="button"
+                    title={assistantOpen ? '关闭助手（⇧⌘A）' : '打开助手（⇧⌘A）'}
+                    aria-label={assistantOpen ? '关闭助手' : '打开助手'}
+                    aria-expanded={assistantOpen}
+                    onClick={toggleAssistant}
+                  >
+                    <Sparkles size={15} strokeWidth={1.5} />
+                  </button>
+                  {doc && backlinks?.path === doc.path && backlinks.hits.length > 0 && (
+                    <button
+                      type="button"
+                      className="title-relation-badge"
+                      onClick={() => setBacklinksOpen((open) => !open)}
+                      title={`反向链接 (${backlinks.hits.length})`}
+                      aria-expanded={backlinksOpen}
+                    >
+                      <span className="hit-count" role="status" aria-label="反向链接数">
+                        {backlinks.hits.length}
+                      </span>
+                      <span>处引用</span>
+                    </button>
+                  )}
+                  {doc && (doc.kind === 'html' || doc.kind === 'image' || doc.kind === 'pdf') && (
+                    <button
+                      className="icon-button"
+                      type="button"
+                      title="在系统默认应用中打开"
+                      aria-label="在系统默认应用中打开"
+                      onClick={() => void workspace.openFile(doc.path)}
+                    >
+                      <ExternalLink size={16} strokeWidth={1.5} />
+                    </button>
+                  )}
+                  {doc && doc.kind !== 'html' && doc.kind !== 'image' && doc.kind !== 'pdf' && (
+                    <button
+                      className="icon-button"
+                      type="button"
+                      title={`${modeAction}（⌘E）`}
+                      aria-label={modeAction}
+                      onClick={() => workspace.toggleMode()}
+                    >
+                      {mode === 'live' ? (
+                        <BookOpen size={16} strokeWidth={1.5} />
+                      ) : (
+                        <PencilLine size={16} strokeWidth={1.5} />
+                      )}
+                    </button>
+                  )}
+                </div>
+              </header>
+            )}
+            <UpdateNotification />
+            {error && (
+              <div className="notice" role="alert">
+                <span>{error}</span>
+                {doc?.kind === 'dirty' && (
+                  <button type="button" onClick={() => void workspace.save()}>
+                    重试保存
+                  </button>
+                )}
+              </div>
+            )}
+            {doc?.kind === 'conflict' && (
+              <section className="notice conflict" aria-label="外部修改冲突">
+                <h2 role="alert">检测到外部修改</h2>
+                <div className="actions">
+                  <button type="button" onClick={() => void workspace.save(true)}>
+                    保留我的修改
+                  </button>
+                  <button type="button" onClick={() => void workspace.useDisk()}>
+                    使用磁盘版本
+                  </button>
+                </div>
+                <details>
+                  <summary>查看磁盘版本</summary>
+                  <pre>{doc.disk?.text ?? '笔记已从磁盘删除'}</pre>
+                </details>
+              </section>
+            )}
+            {doc && doc.kind !== 'missing' ? (
+              doc.kind === 'html' ? (
+                <HtmlViewer key={doc.path} path={doc.path} revision={revision} />
+              ) : doc.kind === 'image' ? (
+                <ImageViewer key={doc.path} path={doc.path} revision={revision} />
+              ) : doc.kind === 'pdf' ? (
+                <PdfViewer key={doc.path} path={doc.path} revision={revision} />
+              ) : (
+                <NoteEditor
+                  key={doc.session}
+                  path={doc.path}
+                  source={doc.source}
+                  locked={busy}
+                  selection={selection}
+                  mode={mode}
+                  links={links}
+                  vault={vault}
+                />
+              )
+            ) : vault ? (
+              <div className="empty">
+                {doc
+                  ? isHtmlPath(doc.path)
+                    ? '文件已从磁盘删除'
+                    : '笔记已从磁盘删除'
+                  : '选择一篇笔记'}
+              </div>
+            ) : !busy ? (
+              <WelcomeView
+                onCreateVault={() => setCreateVaultMode('normal')}
+                onChooseVault={() => void workspace.chooseVault()}
+                onOpenRecent={(dir) => void workspace.openVault(dir)}
+                onSyncRestore={() => setCreateVaultMode('sync-restore')}
+                onToggleTheme={() => void window.mote?.toggleTheme?.()}
+              />
+            ) : (
+              <div className="empty" />
+            )}
+          </main>
+        </>
+      )}
+      {vault && !readingActive && assistantMounted && (
         <AssistantPane
           key={vault.dir}
           vault={vault}
@@ -975,7 +1074,7 @@ function App(): React.JSX.Element {
           onClose={() => setAssistantOpen(false)}
         />
       )}
-      {backlinksOpen && doc && backlinks?.path === doc.path && (
+      {!readingActive && backlinksOpen && doc && backlinks?.path === doc.path && (
         <aside
           className="pane backlinks relation-popover"
           role="complementary"
@@ -1002,7 +1101,7 @@ function App(): React.JSX.Element {
           </div>
         </aside>
       )}
-      {quickOpen && vault && (
+      {!readingActive && quickOpen && vault && (
         <QuickOpen entries={vault.entries} onClose={() => setQuickOpen(false)} />
       )}
       {vaultMenuPos && vault && (
@@ -1056,6 +1155,10 @@ function App(): React.JSX.Element {
           theme={theme}
           font={fontMode}
           ai={aiSettings}
+          onOpenReading={() => {
+            setSettingsPage(null)
+            if (vault) setReadingInVault(vault.dir)
+          }}
           onClose={() => setSettingsPage(null)}
         />
       )}

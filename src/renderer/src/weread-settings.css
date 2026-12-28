@@ -1,0 +1,353 @@
+/* 微信读书密钥设置：偏好设置的微信读书页，和阅读窗口里的设置对话框共用。 */
+.weread-settings {
+  --rw-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  font-family: var(--font-hei);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.weread-settings * {
+  box-sizing: border-box;
+}
+
+.weread-settings h3,
+.weread-settings h4,
+.weread-settings p {
+  margin: 0;
+}
+
+.weread-settings button,
+.weread-settings input {
+  font: inherit;
+  color: inherit;
+}
+
+.weread-loading {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.weread-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--accent-bg);
+  font-size: 12.5px;
+}
+
+.weread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.weread-masked {
+  font: 12px var(--font-mono);
+  color: var(--muted);
+}
+
+.weread-state .grow {
+  flex: 1;
+}
+
+.weread-holder {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.weread-link {
+  border: 0;
+  background: transparent;
+  padding: 2px 5px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 140ms var(--rw-ease);
+}
+
+.weread-link:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.weread-link:active {
+  transform: scale(0.96);
+}
+
+.weread-link.danger {
+  color: var(--danger);
+}
+
+.weread-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.weread-confirm {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--background);
+}
+
+.weread-confirm h4 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.weread-confirm p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.weread-form {
+  margin-top: 16px;
+}
+
+.weread-state + .weread-form,
+.weread-state + .weread-confirm {
+  margin-top: 12px;
+}
+
+.weread-form label {
+  display: block;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.weread-lead {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.weread-entry {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 4px 5px 4px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--background);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.weread-entry:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-bg);
+}
+
+.weread-entry input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: 13px var(--font-mono);
+}
+
+.weread-entry input::placeholder {
+  color: var(--muted);
+  font-family: var(--font-hei);
+}
+
+.weread-eye {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.weread-eye:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.weread-help {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.weread-help a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.weread-help a:hover {
+  text-decoration: underline;
+}
+
+.weread-help code {
+  font: 11.5px var(--font-mono);
+}
+
+.weread-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.weread-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.weread-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 31px;
+  padding: 5px 13px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    filter 140ms ease,
+    transform 140ms var(--rw-ease);
+}
+
+.weread-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.weread-btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.weread-btn.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.06);
+}
+
+.weread-btn.destructive {
+  border-color: transparent;
+  background: var(--danger);
+  color: var(--accent-fg);
+}
+
+.weread-btn.destructive:hover:not(:disabled) {
+  background: var(--danger);
+}
+
+.weread-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.weread-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.weread-open-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+
+.weread-open-row span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.weread-feedback {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.weread-settings [role='alert'] {
+  margin-top: 12px;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.weread-notes {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+
+.weread-notes h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.weread-notes ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+.weread-foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The preferences dialog rolls its own button look; keep this component's. */
+.preferences .weread-settings button {
+  min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weread-settings * {
+    transition: none !important;
+  }
+}

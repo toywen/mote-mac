@@ -1,7 +1,7 @@
 import { app, safeStorage } from 'electron'
 import { basename, join } from 'node:path'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import type { AiKeySource, FontMode, ThemeSource } from '../core/ipc'
+import type { AiKeySource, FontMode, ThemeSource, WeReadBookDetail, WeReadData } from '../core/ipc'
 import type { JournalHandler, RenameJournal } from './vault'
 
 const settingsFile = (): string => join(app.getPath('userData'), 'settings.json')
@@ -34,7 +34,22 @@ export type AppSettings = {
   /** The DeepSeek API key, encrypted by the system keychain like the device token. */
   ai?: { keyCipher: string }
   aiKeySource?: AiKeySource
+  /** The WeRead key, encrypted by the system keychain. Never leaves the main process. */
+  weRead?: { keyCipher: string }
+  /** The WeRead gateway to use instead of the deployed one. Set by hand in settings.json. */
+  weReadGatewayUrl?: string
 }
+
+/** 微信读书的阅读缓存，和 settings.json 同目录。只存展示用的数据，不存密钥。 */
+export type WeReadCache = {
+  version: 1
+  userVid?: string
+  updatedAt?: number
+  data?: WeReadData
+  books: Record<string, WeReadBookDetail>
+}
+
+const weReadCacheFile = (): string => join(app.getPath('userData'), 'weread-cache.json')
 
 /** The token is readable by no one but this user's login. */
 export function sealToken(token: string): string {
@@ -146,4 +161,35 @@ export function getJournalHandler(dir: string): JournalHandler {
       await rm(file).catch(() => {})
     }
   }
+}
+
+export async function readWeReadCache(): Promise<WeReadCache | null> {
+  try {
+    const parsed = JSON.parse(await readFile(weReadCacheFile(), 'utf8')) as Partial<WeReadCache>
+    if (!parsed || typeof parsed !== 'object') return null
+    return {
+      version: 1,
+      userVid: typeof parsed.userVid === 'string' ? parsed.userVid : undefined,
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : undefined,
+      data: parsed.data && typeof parsed.data === 'object' ? parsed.data : undefined,
+      books:
+        parsed.books && typeof parsed.books === 'object'
+          ? (parsed.books as Record<string, WeReadBookDetail>)
+          : {}
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function writeWeReadCache(cache: WeReadCache): Promise<void> {
+  await mkdir(app.getPath('userData'), { recursive: true })
+  const file = weReadCacheFile()
+  const tmp = file + '.tmp'
+  await writeFile(tmp, JSON.stringify(cache))
+  await rename(tmp, file)
+}
+
+export async function clearWeReadCache(): Promise<void> {
+  await rm(weReadCacheFile()).catch(() => {})
 }

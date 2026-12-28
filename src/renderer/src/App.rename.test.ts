@@ -65,6 +65,8 @@ const main: Partial<MoteApi> = {
   },
   backlinks: async () => [],
   getTheme: async () => ({ source: 'light', shouldUseDarkColors: false }),
+  getWeReadSettings: async () => ({ hasKey: false }),
+  onWeReadSettingsChanged: () => () => {},
   onVaultChanged: (callback) => {
     listener = callback
     return () => {}

@@ -53,3 +53,6 @@ ADR（Architecture Decision Record）是架构决策记录。每个文件记一�
 | [0040](0040-sync-folder-times.md)                                         | 同步文件夹的文件系统时间                                  | 已实现，常驻时间区由 0042 替代                 |
 | [0041](0041-assistant-key-source.md)                                      | 偏好设置里选择助手的 API key                              | 已实现，替代 0031 的 API key 选择部分          |
 | [0042](0042-remove-sidebar-file-times.md)                                 | 文件树不显示常驻时间区                                    | 已实现，替代 0040 的常驻时间区                 |
+| [0043](0043-weread-reading-window.md)                                     | 微信读书是 mote 的独立窗口，由主进程只读读取              | 已实现，独立窗口部分被 0045 替代                |
+| [0044](0044-no-skill-install-yet.md)                                      | 技能安装暂缓，阅读数据直接内置                            | 已实现                                         |
+| [0045](0045-weread-inside-vault-window.md) | 微信读书是笔记库窗口里的应用视图，不另开窗口 | 已实现 |

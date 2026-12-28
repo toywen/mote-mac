@@ -1,0 +1,3349 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>微信读书 · 独立应用原型 — mote</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --background: #fcfbf8;
+        --sidebar: #f5f3ec;
+        --border: rgba(31, 30, 28, 0.08);
+        --hairline: rgba(31, 30, 28, 0.12);
+        --text: #1f1e1c;
+        --muted: #6e6a63;
+        --t3: #9b978b;
+        --hover: rgba(70, 55, 30, 0.055);
+        --selected: rgba(70, 55, 30, 0.095);
+        --accent: #2d4a3e;
+        --accent-fg: #ffffff;
+        --accent-bg: rgba(45, 74, 62, 0.08);
+        --notice: #faf3e8;
+        --notice-text: #735118;
+        --danger: #9a3b26;
+        --mark: #bf8f3a;
+        --stage-a: #ebe6d9;
+        --stage-b: #d8d3c4;
+        --backdrop: rgba(31, 30, 28, 0.18);
+        --window-shadow: 0 28px 80px rgba(31, 30, 28, 0.24), 0 2px 8px rgba(31, 30, 28, 0.08);
+        --float-shadow: 0 8px 24px rgba(31, 30, 28, 0.14);
+        --font-kai:
+          'Iowan Old Style', 'Kai', 'Kaiti SC', 'STKaiti', 'Songti SC', 'STSong', Georgia, serif;
+        --font-song:
+          'Iowan Old Style', 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'STSong', Georgia,
+          serif;
+        --font-hei:
+          -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', Roboto,
+          sans-serif;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+        --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+      }
+      html[data-theme='dark'] {
+        color-scheme: dark;
+        --background: #1c1b18;
+        --sidebar: #161513;
+        --border: #2b2925;
+        --hairline: #3a3832;
+        --text: #e9e6de;
+        --muted: #9d998d;
+        --t3: #656259;
+        --hover: rgba(255, 245, 225, 0.065);
+        --selected: rgba(255, 245, 225, 0.12);
+        --accent: #8fc7b3;
+        --accent-fg: #161513;
+        --accent-bg: rgba(143, 199, 179, 0.12);
+        --notice: #2f271c;
+        --notice-text: #f0cb8d;
+        --danger: #f85149;
+        --mark: #d5b068;
+        --stage-a: #151411;
+        --stage-b: #0c0b0a;
+        --backdrop: rgba(0, 0, 0, 0.45);
+        --window-shadow: 0 28px 80px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
+        --float-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        height: 100vh;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 40px 24px 60px;
+        background: radial-gradient(1100px 600px at 18% 0%, var(--stage-a), var(--stage-b));
+        color: var(--text);
+        font-family: var(--font-hei);
+        font-size: 13px;
+        -webkit-font-smoothing: antialiased;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      summary:focus-visible,
+      .slot:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+
+      /* ── The window: this is the whole point of the redesign ─────────────── */
+      .app-window {
+        position: relative;
+        width: min(1180px, calc(100vw - 48px));
+        height: min(780px, calc(100vh - 100px));
+        min-height: 540px;
+        display: flex;
+        flex-direction: column;
+        background: var(--background);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--window-shadow);
+        overflow: hidden;
+      }
+
+      .titlebar {
+        height: 46px;
+        flex: 0 0 46px;
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        padding: 0 14px;
+        background: var(--sidebar);
+        border-bottom: 1px solid var(--border);
+      }
+      .traffic {
+        display: flex;
+        gap: 8px;
+        justify-self: start;
+      }
+      .traffic i {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        display: block;
+      }
+      .traffic i:nth-child(1) {
+        background: #ff5f57;
+      }
+      .traffic i:nth-child(2) {
+        background: #febc2e;
+      }
+      .traffic i:nth-child(3) {
+        background: #28c840;
+      }
+      .titlebar-title {
+        font-family: var(--font-song);
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+      }
+      .titlebar-actions {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        justify-self: end;
+      }
+
+      .icon-btn {
+        width: 28px;
+        height: 28px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease,
+          color 160ms ease;
+      }
+      .icon-btn:active {
+        transform: scale(0.94);
+      }
+      .icon-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .icon-btn svg {
+        width: 15px;
+        height: 15px;
+      }
+      .icon-btn.spinning svg {
+        animation: spin 650ms linear;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .app-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+      }
+
+      /* ── Sidebar ─────────────────────────────────────────────────────────── */
+      .side {
+        width: 224px;
+        flex: 0 0 224px;
+        background: var(--sidebar);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        padding: 16px 12px 12px;
+      }
+      .side-brand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 0 6px 16px;
+      }
+      .seal {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        background: var(--accent);
+        color: var(--accent-fg);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-family: var(--font-song);
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .brand-name {
+        font-family: var(--font-song);
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.3;
+        letter-spacing: 0.03em;
+      }
+      .brand-sub {
+        font-size: 10.5px;
+        color: var(--muted);
+        margin-top: 1px;
+      }
+
+      .nav {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        height: 34px;
+        padding: 0 9px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 13px;
+        cursor: pointer;
+        text-align: left;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease,
+          color 160ms ease;
+      }
+      .nav-item:active {
+        transform: scale(0.98);
+      }
+      .nav-item svg {
+        width: 15px;
+        height: 15px;
+        flex: 0 0 auto;
+      }
+      .nav-item.active {
+        background: var(--selected);
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      .side-group {
+        margin-top: 22px;
+        min-height: 0;
+        overflow-y: auto;
+      }
+      .side-label {
+        font-size: 10.5px;
+        color: var(--t3);
+        letter-spacing: 0.08em;
+        padding: 0 9px 7px;
+      }
+      .now-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease;
+      }
+      .now-item:active {
+        transform: scale(0.98);
+      }
+      .now-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .now-title {
+        font-size: 12px;
+        line-height: 1.3;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .now-pct {
+        font-size: 10.5px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      body[data-status='empty'] .side-group {
+        display: none;
+      }
+      body[data-status='empty'] .nav-item {
+        opacity: 0.55;
+      }
+
+      .side-bottom {
+        margin-top: auto;
+        padding: 12px 6px 2px;
+        border-top: 1px solid var(--border);
+      }
+      .side-status {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        padding: 4px 3px;
+      }
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--t3);
+        flex: 0 0 auto;
+        margin-top: 5px;
+      }
+      .dot.ok {
+        background: #4f8a6e;
+      }
+      html[data-theme='dark'] .dot.ok {
+        background: #8fc7b3;
+      }
+      .dot.warn {
+        background: #b8862f;
+      }
+      html[data-theme='dark'] .dot.warn {
+        background: #f0cb8d;
+      }
+      .dot.bad {
+        background: var(--danger);
+      }
+      .status-title {
+        font-size: 11.5px;
+        line-height: 1.4;
+      }
+      .status-sub {
+        font-size: 10.5px;
+        color: var(--muted);
+        line-height: 1.45;
+        margin-top: 1px;
+      }
+      .side-hint {
+        font-size: 10.5px;
+        color: var(--t3);
+        padding: 6px 3px 0;
+      }
+
+      /* ── Main and views ──────────────────────────────────────────────────── */
+      .main {
+        flex: 1;
+        min-width: 0;
+        overflow-y: auto;
+        position: relative;
+        background: var(--background);
+      }
+      .notice-slot {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 16px 40px 0;
+      }
+      .notice-slot:empty {
+        display: none;
+      }
+      .notice {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        line-height: 1.55;
+        background: var(--notice);
+        color: var(--notice-text);
+        border-radius: 9px;
+        padding: 9px 12px;
+      }
+      .notice.bad {
+        background: var(--accent-bg);
+        color: var(--danger);
+      }
+      .notice .btn {
+        margin-left: auto;
+        height: 26px;
+        padding: 0 10px;
+        font-size: 11.5px;
+      }
+
+      .view {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 34px 40px 64px;
+        transition:
+          opacity 200ms var(--ease-out),
+          transform 200ms var(--ease-out);
+      }
+      .view.is-entering {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      .view.detail.is-entering {
+        transform: translateX(10px);
+      }
+
+      .view-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 26px;
+      }
+      .view-head h1 {
+        margin: 0;
+        font-family: var(--font-song);
+        font-weight: 600;
+        font-size: 24px;
+        line-height: 1.3;
+        letter-spacing: 0.02em;
+      }
+      .view-head .sub {
+        margin: 5px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .seg {
+        display: inline-flex;
+        gap: 2px;
+        background: var(--hover);
+        border-radius: 9px;
+        padding: 2px;
+        flex: 0 0 auto;
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        border-radius: 7px;
+        height: 27px;
+        padding: 0 12px;
+        font-size: 12px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease,
+          color 160ms ease,
+          box-shadow 160ms ease;
+      }
+      .seg button:active {
+        transform: scale(0.96);
+      }
+      .seg button[aria-pressed='true'] {
+        background: var(--background);
+        color: var(--text);
+        font-weight: 500;
+        box-shadow: 0 1px 2px rgba(31, 30, 28, 0.1);
+      }
+      html[data-theme='dark'] .seg button[aria-pressed='true'] {
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+      }
+
+      .btn {
+        height: 30px;
+        padding: 0 14px;
+        border-radius: 8px;
+        border: 0;
+        background: var(--accent);
+        color: var(--accent-fg);
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition:
+          transform 160ms var(--ease-out),
+          filter 160ms ease;
+      }
+      .btn:active {
+        transform: scale(0.97);
+      }
+      .btn.secondary {
+        background: transparent;
+        color: var(--text);
+        border: 1px solid var(--border);
+        font-weight: 400;
+      }
+
+      .link-btn {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: 12px;
+        cursor: pointer;
+        padding: 3px 5px;
+        border-radius: 6px;
+        transition:
+          transform 160ms var(--ease-out),
+          color 160ms ease,
+          background-color 160ms ease;
+      }
+      .link-btn:active {
+        transform: scale(0.97);
+      }
+
+      /* ── Covers: typographic, never a network image ──────────────────────── */
+      .cover {
+        --cbg: #e7e0cf;
+        --cfg: #3b372e;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        align-items: flex-start;
+        background: linear-gradient(90deg, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0) 9%), var(--cbg);
+        color: var(--cfg);
+        border: 1px solid rgba(0, 0, 0, 0.1);
+        border-radius: 4px 7px 7px 4px;
+        box-shadow:
+          inset 1px 0 0 rgba(255, 255, 255, 0.3),
+          0 2px 4px rgba(31, 30, 28, 0.14);
+        padding: 12px 11px 10px 13px;
+        text-align: left;
+        overflow: hidden;
+      }
+      .tone-0 {
+        --cbg: #e7e0cf;
+        --cfg: #3b372e;
+      }
+      .tone-1 {
+        --cbg: #d9e2d6;
+        --cfg: #274438;
+      }
+      .tone-2 {
+        --cbg: #ecd8c6;
+        --cfg: #573522;
+      }
+      .tone-3 {
+        --cbg: #d5dfe9;
+        --cfg: #293e52;
+      }
+      .tone-4 {
+        --cbg: #e8dce2;
+        --cfg: #4b3145;
+      }
+      .cover-title {
+        font-family: var(--font-song);
+        font-weight: 700;
+        line-height: 1.28;
+        letter-spacing: 0.02em;
+      }
+      .cover-author {
+        font-size: 10px;
+        opacity: 0.78;
+        line-height: 1.3;
+      }
+      .cover.mini {
+        width: 26px;
+        height: 34px;
+        padding: 4px 4px 3px 5px;
+        flex: 0 0 auto;
+        border-radius: 2px 4px 4px 2px;
+        box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.3);
+      }
+      .cover.mini .cover-title {
+        font-size: 10px;
+        line-height: 1.15;
+        overflow: hidden;
+      }
+      .cover.mini .cover-author {
+        display: none;
+      }
+      .cover.sm {
+        width: 30px;
+        height: 40px;
+        padding: 5px 4px 4px 6px;
+        flex: 0 0 auto;
+        border-radius: 2px 5px 5px 2px;
+      }
+      .cover.sm .cover-title {
+        font-size: 11px;
+        line-height: 1.15;
+        overflow: hidden;
+      }
+      .cover.sm .cover-author {
+        display: none;
+      }
+      .cover.large {
+        width: 112px;
+        height: 162px;
+        padding: 16px 14px 13px 17px;
+        flex: 0 0 auto;
+        border-radius: 4px 9px 9px 4px;
+      }
+      .cover.large .cover-title {
+        font-size: 19px;
+      }
+      .cover.large .cover-author {
+        font-size: 11.5px;
+      }
+
+      /* ── Meters ──────────────────────────────────────────────────────────── */
+      .meter {
+        display: block;
+        height: 4px;
+        border-radius: 99px;
+        background: var(--accent-bg);
+        overflow: hidden;
+      }
+      .meter i {
+        display: block;
+        height: 100%;
+        border-radius: 99px;
+        background: var(--accent);
+      }
+      .meter.wide {
+        height: 5px;
+      }
+
+      /* ── Overview ────────────────────────────────────────────────────────── */
+      .hero-stats {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+        gap: 28px;
+        align-items: end;
+        padding: 4px 0 26px;
+        border-bottom: 1px solid var(--border);
+      }
+      .stat-label {
+        display: block;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .stat-big {
+        display: block;
+        font-size: 34px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        line-height: 1.25;
+        margin-top: 4px;
+      }
+      .stat-delta {
+        display: inline-block;
+        margin-top: 6px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .stat-side {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .stat-item {
+        padding-left: 16px;
+        border-left: 1px solid var(--border);
+      }
+      .stat-item strong {
+        display: block;
+        font-size: 17px;
+        font-weight: 600;
+        margin-top: 4px;
+      }
+
+      .section {
+        margin-top: 26px;
+      }
+      .sec-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .sec-head h2 {
+        margin: 0;
+        font-family: var(--font-song);
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      .sec-note {
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .chart {
+        display: grid;
+        grid-template-columns: 36px 1fr;
+        column-gap: 6px;
+      }
+      .chart-y {
+        height: 84px;
+        margin-top: 28px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        align-items: flex-end;
+        font-size: 10px;
+        line-height: 1;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .bars {
+        display: grid;
+        grid-template-columns: repeat(var(--n), 1fr);
+      }
+      .slot {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        cursor: default;
+        border-radius: 8px 8px 0 0;
+        outline: none;
+        min-width: 0;
+        transition: background-color 140ms ease;
+      }
+      .bar-area {
+        position: relative;
+        width: 100%;
+        height: 112px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        border-bottom: 1px solid var(--hairline);
+      }
+      .bar {
+        width: 20px;
+        background: var(--accent);
+        border-radius: 4px 4px 0 0;
+        transition: filter 140ms ease;
+      }
+      .slot:hover .bar,
+      .slot:focus-visible .bar {
+        filter: brightness(1.12);
+      }
+      .bar-peak {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 10.5px;
+        line-height: 1;
+        color: var(--muted);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+      }
+      .bar-x {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 7px;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .table-view {
+        margin-top: 10px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .table-view summary {
+        cursor: pointer;
+        width: fit-content;
+      }
+      .table-view table {
+        width: 100%;
+        max-width: 420px;
+        border-collapse: collapse;
+        margin-top: 8px;
+        font-variant-numeric: tabular-nums;
+      }
+      .table-view th,
+      .table-view td {
+        text-align: left;
+        padding: 3px 4px;
+        border-bottom: 1px solid var(--border);
+        font-weight: 400;
+      }
+      .table-view th {
+        color: var(--muted);
+      }
+      .table-view td:last-child,
+      .table-view th:last-child {
+        text-align: right;
+      }
+
+      .two-col {
+        display: grid;
+        grid-template-columns: 1.1fr 0.9fr;
+        gap: 44px;
+        margin-top: 28px;
+      }
+      .two-col .section {
+        margin-top: 0;
+      }
+
+      .rank {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .rank-item {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        width: 100%;
+        padding: 7px 8px;
+        margin: 0 -8px;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease;
+      }
+      .rank-item:active {
+        transform: scale(0.985);
+      }
+      .rk {
+        width: 12px;
+        font-size: 11px;
+        color: var(--t3);
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .rk-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .rk-title {
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1.35;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .rk-author {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .rk-time {
+        font-size: 11.5px;
+        color: var(--muted);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cats {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .cat-row {
+        display: grid;
+        grid-template-columns: 70px 1fr 38px;
+        column-gap: 10px;
+        align-items: center;
+      }
+      .cat-name {
+        font-size: 12.5px;
+      }
+      .cat-val {
+        font-size: 11.5px;
+        color: var(--muted);
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .thought-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .thought-card {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        text-align: left;
+        cursor: pointer;
+        padding: 13px 14px;
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        background: transparent;
+        transition:
+          transform 180ms var(--ease-out),
+          border-color 180ms ease,
+          background-color 180ms ease;
+      }
+      .thought-card:active {
+        transform: scale(0.99);
+      }
+      .thought-card .t-text {
+        font-size: 12.5px;
+        line-height: 1.65;
+      }
+      .thought-card .t-abs {
+        font-family: var(--font-kai);
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: var(--muted);
+        padding-left: 8px;
+        border-left: 2px solid var(--border);
+      }
+      .thought-card .t-meta {
+        display: flex;
+        justify-content: space-between;
+        width: 100%;
+        font-size: 10.5px;
+        color: var(--t3);
+        margin-top: 2px;
+      }
+      .tag {
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+        color: var(--accent);
+      }
+      .tag.mark {
+        color: var(--mark);
+      }
+
+      /* ── Shelf ───────────────────────────────────────────────────────────── */
+      .book-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+        gap: 22px 18px;
+      }
+      .book-card {
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+        text-align: left;
+        border-radius: 8px;
+        transition: transform 200ms var(--ease-out);
+      }
+      .book-card:active {
+        transform: scale(0.985);
+      }
+      .book-card .cover {
+        width: 100%;
+        aspect-ratio: 2 / 3;
+        padding: 14% 12% 11% 14%;
+      }
+      .book-card .cover-title {
+        font-size: 18px;
+      }
+      .book-card .cover-author {
+        font-size: 10.5px;
+      }
+      .card-body {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        padding: 0 2px;
+      }
+      .card-title {
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1.35;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .card-author {
+        font-size: 11px;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .book-card .meter {
+        margin-top: 5px;
+      }
+      .card-meta {
+        display: flex;
+        justify-content: space-between;
+        font-size: 10.5px;
+        color: var(--muted);
+        margin-top: 3px;
+        font-variant-numeric: tabular-nums;
+      }
+      .album-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 26px;
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        border-radius: 11px;
+      }
+      .album-mark {
+        width: 30px;
+        height: 40px;
+        border-radius: 5px;
+        background: var(--hover);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-family: var(--font-song);
+        font-size: 13px;
+        color: var(--muted);
+        flex: 0 0 auto;
+      }
+      .album-main {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .album-title {
+        font-size: 12.5px;
+        font-weight: 500;
+      }
+      .album-meta {
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      /* ── Notes feed ──────────────────────────────────────────────────────── */
+      .note-group + .note-group {
+        border-top: 1px solid var(--border);
+        margin-top: 26px;
+        padding-top: 26px;
+      }
+      .note-book {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 6px 8px;
+        margin: 0 -8px 10px;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease;
+      }
+      .note-book:active {
+        transform: scale(0.99);
+      }
+      .note-book-main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .note-book-title {
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.35;
+      }
+      .note-book-author {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .note-book-counts {
+        margin-left: auto;
+        font-size: 11px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .note-book-chev {
+        color: var(--t3);
+        font-size: 17px;
+        line-height: 1;
+        padding-left: 2px;
+      }
+      .note-items {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding-left: 2px;
+      }
+      .note-item {
+        padding-left: 12px;
+        border-left: 3px solid var(--mark);
+      }
+      .note-item.is-thought {
+        border-left-color: transparent;
+        padding-left: 0;
+      }
+      .note-item blockquote {
+        margin: 0;
+        font-family: var(--font-kai);
+        font-size: 15.5px;
+        line-height: 1.8;
+      }
+      .note-meta {
+        display: flex;
+        gap: 8px;
+        font-size: 10.5px;
+        color: var(--t3);
+        margin-top: 4px;
+      }
+      .note-meta .sep {
+        color: var(--border);
+      }
+      .thought-box {
+        background: var(--hover);
+        border-radius: 9px;
+        padding: 10px 12px 11px;
+      }
+      .thought-box p {
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        line-height: 1.7;
+      }
+      .thought-abs {
+        margin-top: 6px;
+        padding-left: 8px;
+        border-left: 2px solid var(--border);
+        font-family: var(--font-kai);
+        font-size: 12.5px;
+        line-height: 1.65;
+        color: var(--muted);
+      }
+
+      /* ── Book detail ─────────────────────────────────────────────────────── */
+      .back-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: 12px;
+        cursor: pointer;
+        padding: 4px 8px 4px 3px;
+        margin: -4px 0 14px -3px;
+        border-radius: 7px;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease,
+          color 160ms ease;
+      }
+      .back-btn:active {
+        transform: scale(0.97);
+      }
+      .back-btn span[aria-hidden] {
+        font-size: 16px;
+        line-height: 1;
+      }
+      .detail-head {
+        display: flex;
+        gap: 26px;
+        align-items: center;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--border);
+      }
+      .detail-info {
+        min-width: 0;
+        flex: 1;
+      }
+      .detail-info h1 {
+        margin: 0;
+        font-family: var(--font-song);
+        font-size: 26px;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .detail-author {
+        margin: 5px 0 14px;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .detail-progress {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        max-width: 420px;
+      }
+      .detail-progress .meter {
+        flex: 1;
+        height: 5px;
+      }
+      .detail-pct {
+        font-size: 11.5px;
+        color: var(--muted);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .detail-stats {
+        display: flex;
+        gap: 22px;
+        margin-top: 14px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .detail-stats b {
+        color: var(--text);
+        font-weight: 600;
+        font-size: 13px;
+        margin-right: 2px;
+      }
+      .detail-body {
+        max-width: 680px;
+        padding-top: 22px;
+      }
+      .chapter + .chapter {
+        margin-top: 24px;
+      }
+      .chapter h2 {
+        margin: 0 0 10px;
+        font-family: var(--font-song);
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .detail-item {
+        margin-bottom: 14px;
+      }
+      .detail-item.hl {
+        padding-left: 12px;
+        border-left: 3px solid var(--mark);
+      }
+      .detail-item.hl blockquote {
+        margin: 0;
+        font-family: var(--font-kai);
+        font-size: 16px;
+        line-height: 1.8;
+      }
+      .book-review {
+        margin-top: 8px;
+        padding: 14px 16px;
+        border: 1px solid var(--border);
+        border-radius: 11px;
+      }
+      .book-review .stars {
+        font-size: 11.5px;
+        color: var(--accent);
+        letter-spacing: 0.1em;
+      }
+      .book-review p {
+        margin: 6px 0 0;
+        font-size: 12.5px;
+        line-height: 1.7;
+      }
+
+      /* ── Connect (no key yet) ────────────────────────────────────────────── */
+      .view.connect {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding-top: 46px;
+      }
+      .connect-art {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+        margin-bottom: 24px;
+      }
+      .connect-art .cover {
+        width: 50px;
+        height: 74px;
+        padding: 7px 6px;
+      }
+      .connect-art .cover:nth-child(1) {
+        transform: rotate(-7deg) translateY(4px);
+      }
+      .connect-art .cover:nth-child(3) {
+        transform: rotate(7deg) translateY(4px);
+      }
+      .connect-art .cover-title {
+        font-size: 10px;
+      }
+      .view.connect h1 {
+        margin: 0 0 8px;
+        font-family: var(--font-song);
+        font-size: 22px;
+        font-weight: 600;
+      }
+      .view.connect .lead {
+        margin: 0 0 22px;
+        max-width: 390px;
+        font-size: 13px;
+        line-height: 1.75;
+        color: var(--muted);
+      }
+      .connect-steps {
+        list-style: none;
+        margin: 0 0 24px;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        text-align: left;
+        font-size: 12.5px;
+        line-height: 1.65;
+      }
+      .connect-steps li {
+        display: flex;
+        gap: 9px;
+      }
+      .connect-steps .n {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--hover);
+        color: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10.5px;
+        flex: 0 0 auto;
+        margin-top: 2px;
+      }
+      .connect-steps code {
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-size: 11.5px;
+        background: var(--hover);
+        padding: 1px 4px;
+        border-radius: 4px;
+      }
+      .connect-points {
+        margin-top: 26px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+        font-size: 11.5px;
+        color: var(--muted);
+        line-height: 1.9;
+      }
+
+      /* ── Preferences modal (inside the window) ───────────────────────────── */
+      .backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 40;
+        background: var(--backdrop);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition:
+          opacity 160ms var(--ease-out),
+          visibility 0s linear 160ms;
+      }
+      .backdrop.open {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transition:
+          opacity 220ms var(--ease-out),
+          visibility 0s linear 0s;
+      }
+      .prefs {
+        width: 620px;
+        max-width: 100%;
+        height: 430px;
+        max-height: 100%;
+        background: var(--background);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: var(--float-shadow);
+        display: flex;
+        overflow: hidden;
+        transform-origin: center;
+        opacity: 0;
+        transform: scale(0.97) translateY(4px);
+        transition:
+          transform 160ms var(--ease-out),
+          opacity 160ms var(--ease-out);
+      }
+      .backdrop.open .prefs {
+        opacity: 1;
+        transform: none;
+        transition-duration: 240ms;
+      }
+      .prefs-nav {
+        width: 148px;
+        flex: 0 0 148px;
+        background: var(--sidebar);
+        border-right: 1px solid var(--border);
+        padding: 16px 8px;
+      }
+      .prefs-nav h4 {
+        margin: 0 8px 10px;
+        font-family: var(--font-song);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+      }
+      .prefs-nav div {
+        padding: 6px 9px;
+        border-radius: 6px;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .prefs-nav div.active {
+        background: var(--accent-bg);
+        color: var(--accent);
+        font-weight: 500;
+      }
+      .prefs-main {
+        flex: 1;
+        min-width: 0;
+        padding: 18px 20px;
+        overflow-y: auto;
+        position: relative;
+      }
+      .prefs-close {
+        position: absolute;
+        top: 10px;
+        right: 12px;
+        width: 26px;
+        height: 26px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        font-size: 17px;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease,
+          color 160ms ease;
+      }
+      .prefs-close:active {
+        transform: scale(0.94);
+      }
+      .prefs-main h2 {
+        margin: 0 0 4px;
+        font-family: var(--font-song);
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .prefs-main .lead {
+        margin: 0 0 16px;
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+      .field-label {
+        display: block;
+        font-size: 12px;
+        font-weight: 500;
+        margin-bottom: 5px;
+      }
+      .key-row {
+        display: flex;
+        gap: 6px;
+      }
+      .key-row input {
+        flex: 1;
+        height: 30px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--background);
+        color: var(--text);
+        padding: 0 9px;
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-size: 12px;
+      }
+      .field-help {
+        margin: 7px 0 0;
+        font-size: 11.5px;
+        color: var(--muted);
+        line-height: 1.65;
+      }
+      .key-state {
+        margin: 12px 0 0;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--accent-bg);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+      }
+      .key-state .masked {
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        color: var(--muted);
+      }
+      .key-state .grow {
+        flex: 1;
+      }
+      .key-state button {
+        border: 0;
+        background: transparent;
+        color: var(--danger);
+        cursor: pointer;
+        font-size: 12px;
+        padding: 2px 4px;
+        border-radius: 5px;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease;
+      }
+      .key-state button:active {
+        transform: scale(0.96);
+      }
+      .prefs-section {
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+      }
+      .prefs-section h3 {
+        margin: 0 0 7px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .prefs-section ul {
+        margin: 0;
+        padding-left: 17px;
+        font-size: 11.5px;
+        color: var(--muted);
+        line-height: 1.85;
+      }
+
+      /* ── Toast and tooltip ───────────────────────────────────────────────── */
+      #toast {
+        position: absolute;
+        left: 50%;
+        top: 12px;
+        z-index: 50;
+        transform: translate(-50%, 6px);
+        background: var(--text);
+        color: var(--background);
+        padding: 7px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        opacity: 0;
+        pointer-events: none;
+        white-space: nowrap;
+        transition:
+          opacity 220ms var(--ease-out),
+          transform 220ms var(--ease-out);
+      }
+      #toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+      #tip {
+        position: fixed;
+        z-index: 100;
+        background: var(--text);
+        color: var(--background);
+        font-size: 11px;
+        padding: 4px 7px;
+        border-radius: 6px;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+
+      /* ── Entry preview (prototype only): where the reading window opens from ─ */
+      .entry-demo {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        z-index: 70;
+        width: min(380px, calc(100vw - 32px));
+        max-height: calc(100vh - 88px);
+        overflow: auto;
+        padding: 14px;
+        border-radius: 12px;
+        background: var(--background);
+        border: 1px solid var(--border);
+        box-shadow: var(--float-shadow);
+        transform-origin: top left;
+        opacity: 0;
+        visibility: hidden;
+        transform: scale(0.97) translateY(-4px);
+        transition:
+          opacity 160ms var(--ease-out),
+          transform 160ms var(--ease-out),
+          visibility 0s linear 160ms;
+      }
+      .entry-demo.open {
+        opacity: 1;
+        visibility: visible;
+        transform: none;
+        transition:
+          opacity 200ms var(--ease-out),
+          transform 200ms var(--ease-out),
+          visibility 0s linear 0s;
+      }
+      .entry-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 4px;
+      }
+      .entry-head h3 {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .entry-close {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        font-size: 15px;
+        line-height: 1;
+        padding: 2px 5px;
+        border-radius: 5px;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease,
+          color 160ms ease;
+      }
+      .entry-close:active {
+        transform: scale(0.94);
+      }
+      .entry-row {
+        margin-top: 12px;
+      }
+      .entry-cap {
+        margin: 6px 0 0;
+        font-size: 11px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      .entry-cap b {
+        color: var(--text);
+        font-weight: 500;
+      }
+      .entry-menubar {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        height: 26px;
+        padding: 0 9px;
+        border-radius: 7px;
+        background: var(--sidebar);
+        border: 1px solid var(--border);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .entry-menubar .entry-app {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .entry-menubar .on {
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: var(--text);
+        color: var(--background);
+      }
+      .entry-drop {
+        width: 214px;
+        margin-top: 4px;
+        padding: 4px;
+        border-radius: 8px;
+        background: var(--background);
+        border: 1px solid var(--border);
+        box-shadow: var(--float-shadow);
+        font-size: 11.5px;
+      }
+      .entry-drop-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 4px 8px;
+        border-radius: 5px;
+        color: var(--muted);
+      }
+      .entry-drop-item.hot {
+        background: var(--accent-bg);
+        color: var(--accent);
+        font-weight: 500;
+      }
+      .entry-drop-item kbd {
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-size: 10px;
+        color: var(--muted);
+      }
+      .entry-drop-item.hot kbd {
+        color: inherit;
+        opacity: 0.8;
+      }
+      .entry-drop-sep {
+        height: 1px;
+        margin: 4px 6px;
+        background: var(--border);
+      }
+      .entry-welcome {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 8px 11px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: var(--sidebar);
+        font-size: 12px;
+      }
+      .entry-welcome .seal {
+        width: 20px;
+        height: 20px;
+        border-radius: 5px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--accent);
+        color: var(--accent-fg);
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .entry-welcome .grow {
+        flex: 1;
+      }
+      .entry-welcome .arrow {
+        color: var(--muted);
+      }
+      .entry-prefs {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: var(--background);
+      }
+      .entry-prefs .tabs {
+        display: flex;
+        gap: 10px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .entry-prefs .tabs .on {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .entry-prefs .grow {
+        flex: 1;
+      }
+      .entry-prefs .btn {
+        height: 24px;
+        padding: 0 9px;
+        font-size: 11px;
+        display: inline-flex;
+        align-items: center;
+        pointer-events: none;
+      }
+      .entry-rail {
+        display: flex;
+        align-items: stretch;
+        height: 140px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: var(--sidebar);
+        overflow: hidden;
+      }
+      .entry-rail-col {
+        width: 34px;
+        flex: 0 0 34px;
+        display: flex;
+        justify-content: center;
+        padding-top: 6px;
+      }
+      .entry-rail-col {
+        gap: 6px;
+      }
+      .entry-rail-btn {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .entry-rail-btn.is-active {
+        background: var(--accent);
+        color: var(--accent-fg);
+      }
+      .entry-rail-tree {
+        flex: 1;
+        min-width: 0;
+        padding: 4px 8px 0 2px;
+        font-size: 11.5px;
+        color: var(--text);
+      }
+      .entry-rail-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 26px;
+      }
+      .entry-rail-fold {
+        width: 7px;
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1;
+      }
+      .entry-rail-folder {
+        position: relative;
+        width: 12px;
+        height: 9px;
+        border: 1.2px solid var(--muted);
+        border-radius: 2px;
+        flex: 0 0 auto;
+      }
+      .entry-rail-folder::before {
+        content: '';
+        position: absolute;
+        top: -3.5px;
+        left: -1.2px;
+        width: 5px;
+        height: 3px;
+        border: 1.2px solid var(--muted);
+        border-bottom: 0;
+        border-radius: 2px 2px 0 0;
+        background: var(--sidebar);
+      }
+      .entry-foot {
+        margin: 12px 0 0;
+        font-size: 11px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+
+      /* ── Prototype controls (not part of the app) ────────────────────────── */
+      .proto {
+        position: fixed;
+        left: 50%;
+        bottom: 12px;
+        transform: translateX(-50%);
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 4px 10px;
+        max-width: calc(100vw - 32px);
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: var(--sidebar);
+        border: 1px solid var(--border);
+        box-shadow: var(--float-shadow);
+        font-size: 11px;
+      }
+      .proto-label {
+        color: var(--t3);
+      }
+      .proto button {
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--muted);
+        border-radius: 6px;
+        padding: 2px 7px;
+        cursor: pointer;
+        font-size: 11px;
+        transition:
+          transform 160ms var(--ease-out),
+          background-color 160ms ease,
+          color 160ms ease;
+      }
+      .proto button:active {
+        transform: scale(0.96);
+      }
+      .proto button[aria-pressed='true'] {
+        background: var(--accent-bg);
+        color: var(--accent);
+        font-weight: 500;
+      }
+
+      /* ── Hover: only where hover is real ─────────────────────────────────── */
+      @media (hover: hover) and (pointer: fine) {
+        .icon-btn:hover {
+          background: var(--hover);
+          color: var(--text);
+        }
+        .nav-item:hover {
+          background: var(--hover);
+          color: var(--text);
+        }
+        .nav-item.active:hover {
+          background: var(--selected);
+        }
+        .now-item:hover {
+          background: var(--hover);
+        }
+        .seg button:hover {
+          color: var(--text);
+        }
+        .btn:hover {
+          filter: brightness(1.06);
+        }
+        .btn.secondary:hover {
+          background: var(--hover);
+          filter: none;
+        }
+        .link-btn:hover {
+          color: var(--text);
+          background: var(--hover);
+        }
+        .rank-item:hover {
+          background: var(--hover);
+        }
+        .thought-card:hover {
+          border-color: var(--hairline);
+          background: var(--hover);
+          transform: translateY(-1px);
+        }
+        .book-card:hover {
+          transform: translateY(-3px);
+        }
+        .book-card:hover .cover {
+          box-shadow:
+            inset 1px 0 0 rgba(255, 255, 255, 0.3),
+            0 10px 22px rgba(31, 30, 28, 0.2);
+        }
+        .book-card .cover {
+          transition: box-shadow 200ms var(--ease-out);
+        }
+        .note-book:hover {
+          background: var(--hover);
+        }
+        .back-btn:hover {
+          background: var(--hover);
+          color: var(--text);
+        }
+        .prefs-close:hover {
+          background: var(--hover);
+          color: var(--text);
+        }
+        .key-state button:hover {
+          background: var(--hover);
+        }
+        .table-view summary:hover {
+          color: var(--text);
+        }
+        .entry-close:hover {
+          background: var(--hover);
+          color: var(--text);
+        }
+        .proto button:hover {
+          background: var(--hover);
+          color: var(--text);
+        }
+        .slot:hover {
+          background: var(--hover);
+        }
+      }
+
+      /* ── Reduced motion: keep fades and colours, drop movement ───────────── */
+      @media (prefers-reduced-motion: reduce) {
+        .entry-demo,
+        .entry-close,
+        .view,
+        .prefs,
+        .backdrop,
+        .book-card,
+        .btn,
+        .icon-btn,
+        .nav-item,
+        .seg button,
+        .rank-item,
+        .thought-card,
+        .note-book,
+        .now-item,
+        .link-btn,
+        .back-btn,
+        .proto button,
+        .prefs-close,
+        .key-state button,
+        .slot,
+        .bar {
+          transition:
+            opacity 160ms ease,
+            background-color 160ms ease,
+            color 160ms ease,
+            border-color 160ms ease,
+            filter 160ms ease !important;
+        }
+        .view.is-entering {
+          opacity: 1 !important;
+          transform: none !important;
+        }
+        .btn:active,
+        .icon-btn:active,
+        .nav-item:active,
+        .seg button:active,
+        .book-card:active,
+        .rank-item:active,
+        .thought-card:active,
+        .note-book:active,
+        .now-item:active,
+        .link-btn:active,
+        .back-btn:active,
+        .proto button:active,
+        .prefs-close:active,
+        .key-state button:active,
+        .entry-close:active {
+          transform: none !important;
+        }
+        .entry-demo {
+          transform: none !important;
+        }
+        .book-card:hover,
+        .thought-card:hover {
+          transform: none !important;
+        }
+        .prefs {
+          transform: none !important;
+        }
+        .icon-btn.spinning svg {
+          animation: none !important;
+        }
+      }
+
+      @media (max-width: 980px) {
+        .view {
+          padding: 26px 24px 48px;
+        }
+        .notice-slot {
+          padding: 14px 24px 0;
+        }
+        .side {
+          width: 196px;
+          flex-basis: 196px;
+        }
+        .two-col {
+          grid-template-columns: 1fr;
+          gap: 26px;
+        }
+        .hero-stats {
+          grid-template-columns: 1fr;
+          gap: 20px;
+        }
+      }
+    </style>
+  </head>
+  <body data-status="normal">
+    <div class="app-window" id="appWindow" role="application" aria-label="微信读书">
+      <header class="titlebar">
+        <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="titlebar-title">微信读书</div>
+        <div class="titlebar-actions">
+          <button
+            class="icon-btn"
+            id="refreshBtn"
+            type="button"
+            data-act="refresh"
+            title="刷新"
+            aria-label="刷新"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            type="button"
+            data-act="prefs"
+            title="偏好设置 › 微信读书"
+            aria-label="微信读书设置"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="app-body">
+        <aside class="side" aria-label="微信读书">
+          <div class="side-brand">
+            <span class="seal" aria-hidden="true">读</span>
+            <div>
+              <div class="brand-name">微信读书</div>
+              <div class="brand-sub">只读 · 个人数据</div>
+            </div>
+          </div>
+
+          <nav class="nav" aria-label="栏目">
+            <button
+              class="nav-item"
+              type="button"
+              data-nav="overview"
+              data-act="nav"
+              data-v="overview"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+              </svg>
+              <span>概览</span>
+            </button>
+            <button class="nav-item" type="button" data-nav="shelf" data-act="nav" data-v="shelf">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+              <span>书架</span>
+            </button>
+            <button class="nav-item" type="button" data-nav="notes" data-act="nav" data-v="notes">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 4h12v16l-6-4-6 4z" />
+              </svg>
+              <span>笔记</span>
+            </button>
+          </nav>
+
+          <div class="side-group">
+            <div class="side-label">正在读</div>
+            <div id="nowList"></div>
+          </div>
+
+          <div class="side-bottom">
+            <div class="side-status">
+              <span class="dot" id="statusDot"></span>
+              <div>
+                <div class="status-title" id="statusTitle"></div>
+                <div class="status-sub" id="statusSub"></div>
+              </div>
+            </div>
+            <div class="side-hint">不把阅读数据写进笔记库</div>
+          </div>
+        </aside>
+
+        <main class="main" id="main">
+          <div class="notice-slot" id="notice"></div>
+          <div id="viewWrap"></div>
+        </main>
+      </div>
+
+      <div
+        class="backdrop"
+        id="prefsBackdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label="偏好设置"
+      >
+        <div class="prefs">
+          <nav class="prefs-nav" aria-label="偏好设置分类">
+            <h4>偏好设置</h4>
+            <div>外观</div>
+            <div>同步</div>
+            <div>助手</div>
+            <div class="active">微信读书</div>
+          </nav>
+          <div class="prefs-main">
+            <button class="prefs-close" type="button" data-act="close-prefs" aria-label="关闭">
+              ×
+            </button>
+            <h2>微信读书</h2>
+            <p class="lead">
+              在这里填写微信读书密钥。mote 用它只读你的阅读数据，在这个独立的窗口里显示。
+            </p>
+            <label class="field-label" for="keyInput">微信读书密钥</label>
+            <div class="key-row">
+              <input
+                id="keyInput"
+                type="password"
+                placeholder="wrk-…"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="keyHelp"
+              />
+              <button class="btn" type="button" data-act="save-key">保存</button>
+            </div>
+            <p class="field-help" id="keyHelp">
+              在 weread.qq.com/r/weread-skills 登录后取得，<code>wrk-</code>
+              开头。保存后由主进程用系统钥匙串加密存在本机，窗口读不到，笔记库和同步里也没有。
+            </p>
+            <div id="keyState"></div>
+            <div class="prefs-section">
+              <h3>mote 会做什么</h3>
+              <ul>
+                <li>只读取个人阅读数据：阅读统计、书架与进度、划线、想法。</li>
+                <li>不调用导入书架、搜索和推荐、好友动态；不加载封面图。</li>
+                <li>阅读缓存也在这台 Mac 上，不写进笔记库。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <div id="tip" aria-hidden="true"></div>
+
+    <div
+      class="entry-demo"
+      id="entryDemo"
+      role="complementary"
+      aria-label="从 mote 打开阅读窗口的入口"
+      aria-hidden="true"
+    >
+      <div class="entry-head">
+        <h3>从 mote 打开阅读窗口</h3>
+        <button class="entry-close" type="button" data-act="entries" aria-label="关闭入口示意">
+          ×
+        </button>
+      </div>
+      <div class="entry-row">
+        <div class="entry-menubar" aria-hidden="true">
+          <span class="entry-app">mote</span>
+          <span class="on">文件</span><span>编辑</span><span>格式</span><span>查看</span
+          ><span>窗口</span><span>帮助</span>
+        </div>
+        <div class="entry-drop" aria-hidden="true">
+          <div class="entry-drop-item"><span>新建笔记</span><kbd>⌘N</kbd></div>
+          <div class="entry-drop-item"><span>今天的日记</span></div>
+          <div class="entry-drop-item"><span>新建窗口</span><kbd>⇧⌘N</kbd></div>
+          <div class="entry-drop-item"><span>随手记</span></div>
+          <div class="entry-drop-item hot"><span>微信读书</span><kbd>⇧⌘R</kbd></div>
+          <div class="entry-drop-sep"></div>
+          <div class="entry-drop-item"><span>快速打开…</span><kbd>⌘O</kbd></div>
+        </div>
+        <p class="entry-cap">
+          <b>主入口：菜单栏「文件 › 微信读书」</b>，快捷键 ⇧⌘R。已经开着就把窗口带到前面，不重复开。
+        </p>
+      </div>
+      <div class="entry-row">
+        <div class="entry-rail" aria-hidden="true">
+          <div class="entry-rail-col">
+            <span class="entry-rail-btn is-active">笔</span>
+            <span class="entry-rail-btn">读</span>
+          </div>
+          <div class="entry-rail-tree">
+            <div class="entry-rail-row">
+              <span class="entry-rail-fold">›</span><span class="entry-rail-folder"></span>AI
+            </div>
+            <div class="entry-rail-row">
+              <span class="entry-rail-fold">›</span><span class="entry-rail-folder"></span>Books
+            </div>
+            <div class="entry-rail-row">
+              <span class="entry-rail-fold">›</span><span class="entry-rail-folder"></span>Daily
+            </div>
+            <div class="entry-rail-row">
+              <span class="entry-rail-fold">›</span><span class="entry-rail-folder"></span>Projects
+            </div>
+            <div class="entry-rail-row">
+              <span class="entry-rail-fold">›</span><span class="entry-rail-folder"></span>Templates
+            </div>
+          </div>
+        </div>
+        <p class="entry-cap">
+          <b>笔记库窗口侧栏左边的应用栏</b>：文件树左边一条 34px
+          宽的竖栏，始终显示；最上面是默认应用「笔记」（当前笔记内容），下面的「读」按钮（悬停提示「微信读书（⇧⌘R）」）只在保存密钥后出现；以后其它独立应用的按钮也加在下面，侧栏收起时看不到。
+        </p>
+      </div>
+      <div class="entry-row">
+        <div class="entry-welcome" aria-hidden="true">
+          <span class="seal">读</span>
+          <span>打开微信读书</span>
+          <span class="grow"></span>
+          <span class="arrow">›</span>
+        </div>
+        <p class="entry-cap"><b>欢迎页</b>：还没打开笔记库时，在「已有 mote 同步账户？」下面。</p>
+      </div>
+      <div class="entry-row">
+        <div class="entry-prefs" aria-hidden="true">
+          <span class="tabs"
+            ><span>外观</span><span>同步</span><span>助手</span
+            ><span class="on">微信读书</span></span
+          >
+          <span class="grow"></span>
+          <span class="btn">打开微信读书</span>
+        </div>
+        <p class="entry-cap">
+          <b>偏好设置 › 微信读书</b>：保存密钥后出现；阅读窗口的齿轮和 ⌘, 也打开这一页。
+        </p>
+      </div>
+      <p class="entry-foot">
+        只开一个阅读窗口。笔记库窗口都关了时点 Dock 图标也会把它带到前面。不放窗口标题栏。
+      </p>
+    </div>
+
+    <div class="proto" role="region" aria-label="原型选项">
+      <span class="proto-label">原型</span>
+      <button type="button" data-act="status" data-v="normal">正常</button>
+      <button type="button" data-act="status" data-v="offline">离线</button>
+      <button type="button" data-act="status" data-v="auth">密钥失效</button>
+      <button type="button" data-act="status" data-v="schema">接口变化</button>
+      <button type="button" data-act="status" data-v="empty">未连接</button>
+      <span class="proto-label">·</span>
+      <button type="button" data-act="theme" id="themeBtn">深色</button>
+      <button type="button" data-act="prefs">偏好设置…</button>
+      <button type="button" data-act="entries">入口</button>
+    </div>
+
+    <script>
+      const PERIODS = {
+        week: {
+          label: '本周',
+          range: '12月22日 – 12月28日',
+          total: '6 小时 42 分钟',
+          days: 5,
+          avg: '57 分钟',
+          compare: '较上周 ↑ 18%',
+          unit: '分钟',
+          bars: [
+            { label: '一', name: '周一', value: 55 },
+            { label: '二', name: '周二', value: 78 },
+            { label: '三', name: '周三', value: 0 },
+            { label: '四', name: '周四', value: 0 },
+            { label: '五', name: '周五', value: 92 },
+            { label: '六', name: '周六', value: 112 },
+            { label: '日', name: '周日', value: 65 }
+          ],
+          longest: [
+            { title: '置身事内', time: '2 小时 15 分', pct: 100 },
+            { title: '深度工作', time: '1 小时 40 分', pct: 74 },
+            { title: '我们仨', time: '55 分', pct: 41 }
+          ],
+          categories: [
+            { name: '社科', pct: 42 },
+            { name: '个人成长', pct: 28 },
+            { name: '文学', pct: 18 },
+            { name: '心理', pct: 12 }
+          ]
+        },
+        month: {
+          label: '本月',
+          range: '12月1日 – 12月28日',
+          total: '23 小时 10 分钟',
+          days: 19,
+          avg: '50 分钟',
+          compare: '较上月 ↑ 6%',
+          unit: '分钟',
+          bars: [
+            { label: '1–7', name: '12月1日–7日', value: 380 },
+            { label: '8–14', name: '12月8日–14日', value: 310 },
+            { label: '15–21', name: '12月15日–21日', value: 290 },
+            { label: '22–28', name: '12月22日–28日', value: 410 }
+          ],
+          longest: [
+            { title: '置身事内', time: '5 小时 10 分', pct: 100 },
+            { title: '深度工作', time: '4 小时 30 分', pct: 87 },
+            { title: '也许你该找个人聊聊', time: '2 小时 5 分', pct: 40 }
+          ],
+          categories: [
+            { name: '社科', pct: 45 },
+            { name: '个人成长', pct: 25 },
+            { name: '文学', pct: 18 },
+            { name: '心理', pct: 12 }
+          ]
+        },
+        year: {
+          label: '今年',
+          range: '2026 年',
+          total: '312 小时',
+          days: 168,
+          avg: '1 小时 45 分钟',
+          compare: '较去年 ↑ 12%',
+          unit: '分钟',
+          bars: [
+            { label: '1', name: '1 月', value: 1420 },
+            { label: '2', name: '2 月', value: 1260 },
+            { label: '3', name: '3 月', value: 1500 },
+            { label: '4', name: '4 月', value: 1480 },
+            { label: '5', name: '5 月', value: 1640 },
+            { label: '6', name: '6 月', value: 1380 },
+            { label: '7', name: '7 月', value: 1210 },
+            { label: '8', name: '8 月', value: 1390 },
+            { label: '9', name: '9 月', value: 1620 },
+            { label: '10', name: '10 月', value: 1820 },
+            { label: '11', name: '11 月', value: 2080 },
+            { label: '12', name: '12 月', value: 1920 }
+          ],
+          longest: [
+            { title: '置身事内', time: '22 小时', pct: 100 },
+            { title: '深度工作', time: '18 小时 30 分', pct: 84 },
+            { title: '人类简史', time: '14 小时', pct: 64 }
+          ],
+          categories: [
+            { name: '社科', pct: 38 },
+            { name: '文学', pct: 27 },
+            { name: '个人成长', pct: 21 },
+            { name: '历史', pct: 14 }
+          ]
+        },
+        all: {
+          label: '总计',
+          range: '2022 年 – 2026 年',
+          total: '1,842 小时',
+          days: 912,
+          avg: '2 小时 1 分钟',
+          compare: '',
+          unit: '小时',
+          bars: [
+            { label: '2022', name: '2022 年', value: 240 },
+            { label: '2023', name: '2023 年', value: 310 },
+            { label: '2024', name: '2024 年', value: 380 },
+            { label: '2025', name: '2025 年', value: 446 },
+            { label: '2026', name: '2026 年', value: 466 }
+          ],
+          longest: [
+            { title: '置身事内', time: '22 小时', pct: 100 },
+            { title: '深度工作', time: '18 小时 30 分', pct: 84 },
+            { title: '人类简史', time: '14 小时', pct: 64 }
+          ],
+          categories: [
+            { name: '社科', pct: 38 },
+            { name: '文学', pct: 27 },
+            { name: '个人成长', pct: 21 },
+            { name: '历史', pct: 14 }
+          ]
+        }
+      }
+
+      const BOOKS = [
+        {
+          id: 'b1',
+          title: '置身事内',
+          author: '兰小欢',
+          category: '社科',
+          progress: 68,
+          status: '在读',
+          last: '12/28',
+          review: 4,
+          note: 38,
+          bookmark: 2,
+          tone: 2
+        },
+        {
+          id: 'b2',
+          title: '深度工作',
+          author: '卡尔·纽波特',
+          category: '个人成长',
+          progress: 42,
+          status: '在读',
+          last: '12/26',
+          review: 6,
+          note: 52,
+          bookmark: 3,
+          tone: 1
+        },
+        {
+          id: 'b3',
+          title: '我们仨',
+          author: '杨绛',
+          category: '文学',
+          progress: 100,
+          status: '读完',
+          last: '12/20',
+          review: 2,
+          note: 14,
+          bookmark: 0,
+          tone: 0
+        },
+        {
+          id: 'b4',
+          title: '也许你该找个人聊聊',
+          author: '洛莉·戈特利布',
+          category: '心理',
+          progress: 15,
+          status: '在读',
+          last: '12/18',
+          review: 1,
+          note: 5,
+          bookmark: 1,
+          tone: 3
+        },
+        {
+          id: 'b5',
+          title: '人类简史',
+          author: '尤瓦尔·赫拉利',
+          category: '历史',
+          progress: 100,
+          status: '读完',
+          last: '11/30',
+          review: 3,
+          note: 21,
+          bookmark: 4,
+          tone: 4
+        }
+      ]
+
+      const DETAILS = {
+        b1: {
+          chapters: [
+            {
+              title: '第一章 地方政府的权力与事务',
+              items: [
+                {
+                  kind: 'note',
+                  text: '一件事是谁决定的，往往比决定本身更重要。',
+                  date: '2026-12-22'
+                },
+                {
+                  kind: 'thought',
+                  text: '读到这里想到公司的预算会，条条线都要找人签字。',
+                  abstract: '一件事是谁决定的，往往比决定本身更重要。',
+                  date: '2026-12-22'
+                },
+                { kind: 'note', text: '理解激励机制，比记住结论有用。', date: '2026-12-24' }
+              ]
+            },
+            {
+              title: '第二章 财税与政府行为',
+              items: [
+                {
+                  kind: 'note',
+                  text: '土地财政不是一句好坏能说完的，它是一组约束下的选择。',
+                  date: '2026-12-26'
+                }
+              ]
+            }
+          ]
+        },
+        b2: {
+          chapters: [
+            {
+              title: '第一章 深度工作是有价值的',
+              items: [
+                { kind: 'note', text: '高质量工作产出 = 时间 × 专注度。', date: '2026-12-10' },
+                {
+                  kind: 'thought',
+                  text: '这周试了早上不打开消息，两个小时就写完了整篇周记。',
+                  abstract: '高质量工作产出 = 时间 × 专注度。',
+                  date: '2026-12-10'
+                },
+                {
+                  kind: 'note',
+                  text: '把注意力放在少数重要的事上，其余的事就有余地。',
+                  date: '2026-12-12'
+                }
+              ]
+            },
+            {
+              title: '第二章 深度工作是少见的',
+              items: [
+                { kind: 'note', text: '忙碌不等于产出。', date: '2026-12-14' },
+                { kind: 'thought', text: '开会前的空档也可以做一次短专注。', date: '2026-12-15' }
+              ]
+            }
+          ],
+          review: { text: '值得每年重读一次，尤其是忙起来的时候。', star: 5, date: '2026-12-16' }
+        },
+        b3: {
+          chapters: [
+            {
+              title: '第三部',
+              items: [
+                { kind: 'note', text: '我们三个人，就这么轻易地失散了。', date: '2026-12-19' },
+                {
+                  kind: 'thought',
+                  text: '读到这里停了很久，想起家里人的旧照片。',
+                  date: '2026-12-20'
+                }
+              ]
+            }
+          ]
+        },
+        b4: {
+          chapters: [
+            {
+              title: '第一章',
+              items: [{ kind: 'note', text: '改变的前提，是愿意把话说出口。', date: '2026-12-17' }]
+            }
+          ]
+        },
+        b5: {
+          chapters: [
+            {
+              title: '第一部分 认知革命',
+              items: [
+                { kind: 'note', text: '故事让陌生人之间也能合作。', date: '2026-11-26' },
+                {
+                  kind: 'thought',
+                  text: '想想公司的年度报告，也是一种共同相信的故事。',
+                  abstract: '故事让陌生人之间也能合作。',
+                  date: '2026-11-27'
+                }
+              ]
+            }
+          ]
+        }
+      }
+
+      const state = {
+        theme: 'light',
+        status: 'normal', // normal | offline | auth | schema | empty
+        savedKey: true,
+        updated: '12月28日 10:24',
+        tab: 'overview', // overview | shelf | notes
+        returnTab: 'overview',
+        book: null,
+        period: 'week',
+        shelfFilter: 'all', // all | reading | done
+        noteFilter: 'all', // all | thought | note
+        refreshing: false,
+        prefsOpen: false,
+        entries: false,
+        lastKey: ''
+      }
+
+      const $ = (id) => document.getElementById(id)
+      const esc = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+        )
+
+      function fmtValue(v, unit) {
+        if (unit === '小时') return v + ' 小时'
+        if (v >= 60) return Math.floor(v / 60) + ' 小时' + (v % 60 ? ' ' + (v % 60) + ' 分钟' : '')
+        return v + ' 分钟'
+      }
+      function shortValue(v, unit) {
+        if (unit === '小时') return v + ' 小时'
+        if (v >= 60) return Math.floor(v / 60) + '时' + (v % 60 ? (v % 60) + '分' : '')
+        return v + '分'
+      }
+      function zhDate(iso) {
+        const [, m, d] = iso.split('-')
+        return Number(m) + '月' + Number(d) + '日'
+      }
+      const bookById = (id) => BOOKS.find((b) => b.id === id)
+      const bookByTitle = (title) => BOOKS.find((b) => b.title === title)
+
+      function coverHtml(b, cls = '') {
+        return `<span class="cover ${cls} tone-${b.tone}" aria-hidden="true"><span class="cover-title">${esc(b.title)}</span><span class="cover-author">${esc(b.author)}</span></span>`
+      }
+
+      function statusMeta() {
+        switch (state.status) {
+          case 'normal':
+            return { kind: 'ok', title: '已连接', sub: state.updated + ' 更新' }
+          case 'offline':
+            return { kind: 'warn', title: '离线', sub: '显示 12月27日 18:02 的缓存' }
+          case 'auth':
+            return { kind: 'bad', title: '需要重新连接', sub: '请在偏好设置里填写密钥' }
+          case 'schema':
+            return { kind: 'warn', title: '接口变化', sub: '保留上次数据' }
+          default:
+            return { kind: 'idle', title: '尚未连接', sub: '在偏好设置里填写密钥' }
+        }
+      }
+
+      function noticeHtml() {
+        if (state.status === 'offline')
+          return '<div class="notice" role="status"><span>连不上微信读书。下面是你上次看到的数据（12月27日 18:02）。</span></div>'
+        if (state.status === 'auth')
+          return '<div class="notice bad" role="status"><span>连接已失效，请在偏好设置 › 微信读书 重新填写密钥。</span><button class="btn secondary" type="button" data-act="prefs">打开偏好设置</button></div>'
+        if (state.status === 'schema')
+          return '<div class="notice" role="status"><span>微信读书返回的数据和预期不同，已保留上次的数据。可能需要更新 mote。</span></div>'
+        return ''
+      }
+
+      /* ── Views ──────────────────────────────────────────────────────────── */
+
+      function overviewHtml() {
+        const p = PERIODS[state.period]
+        const max = Math.max(...p.bars.map((b) => b.value))
+        const peak = p.bars.findIndex((b) => b.value === max)
+        const yMax = max.toLocaleString('en-US')
+        const bars = p.bars
+          .map((b, i) => {
+            const h = b.value > 0 ? Math.max(2, Math.round((b.value / max) * 84)) : 0
+            const tip = b.name + ' · ' + fmtValue(b.value, p.unit)
+            return `<div class="slot" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">
+        <div class="bar-area">
+          ${i === peak ? `<span class="bar-peak" style="bottom:${h + 4}px">${esc(shortValue(b.value, p.unit))}</span>` : ''}
+          ${h > 0 ? `<span class="bar" style="height:${h}px"></span>` : ''}
+        </div>
+        <span class="bar-x">${esc(b.label)}</span>
+      </div>`
+          })
+          .join('')
+        const rows = p.bars
+          .map((b) => `<tr><td>${esc(b.name)}</td><td>${esc(fmtValue(b.value, p.unit))}</td></tr>`)
+          .join('')
+        const rank = p.longest
+          .map((r, i) => {
+            const b = bookByTitle(r.title)
+            const cover = b ? coverHtml(b, 'mini') : ''
+            const inner = `<span class="rk">${i + 1}</span>${cover}
+        <span class="rk-main"><span class="rk-title">${esc(r.title)}</span>${b ? `<span class="rk-author">${esc(b.author)}</span>` : ''}<span class="meter"><i style="width:${r.pct}%"></i></span></span>
+        <span class="rk-time">${esc(r.time)}</span>`
+            return `<li>${
+              b
+                ? `<button class="rank-item" type="button" data-act="book" data-id="${b.id}" aria-label="${esc(r.title)}，${esc(r.time)}">${inner}</button>`
+                : `<div class="rank-item">${inner}</div>`
+            }</li>`
+          })
+          .join('')
+        const cats = p.categories
+          .map(
+            (c) => `<div class="cat-row">
+        <span class="cat-name">${esc(c.name)}</span>
+        <span class="meter wide" aria-hidden="true"><i style="width:${c.pct}%"></i></span>
+        <span class="cat-val">${c.pct}%</span>
+      </div>`
+          )
+          .join('')
+        const thoughts = allThoughts()
+          .slice(0, 2)
+          .map(
+            (
+              t
+            ) => `<button class="thought-card" type="button" data-act="book" data-id="${t.book.id}">
+        <span class="tag">想法</span>
+        <span class="t-text">${esc(t.text)}</span>
+        ${t.abstract ? `<span class="t-abs">「${esc(t.abstract)}」</span>` : ''}
+        <span class="t-meta"><span>${esc(t.book.title)}</span><span>${esc(zhDate(t.date))}</span></span>
+      </button>`
+          )
+          .join('')
+        const periodBtns = [
+          ['week', '本周'],
+          ['month', '本月'],
+          ['year', '今年'],
+          ['all', '总计']
+        ]
+          .map(
+            ([v, label]) =>
+              `<button type="button" data-act="period" data-v="${v}" aria-pressed="${state.period === v}">${label}</button>`
+          )
+          .join('')
+
+        return `<div class="view overview">
+      <header class="view-head">
+        <div>
+          <h1>概览</h1>
+          <p class="sub">2026 年 12 月 28 日 · 周一</p>
+        </div>
+        <div class="seg" role="group" aria-label="统计周期">${periodBtns}</div>
+      </header>
+
+      <section class="hero-stats" aria-label="阅读时长">
+        <div>
+          <span class="stat-label">阅读时长 · ${esc(p.label)}</span>
+          <strong class="stat-big">${esc(p.total)}</strong>
+          <span class="stat-delta">${esc(p.range)}${p.compare ? ' · ' + esc(p.compare) : ''}</span>
+        </div>
+        <div class="stat-side">
+          <div class="stat-item"><span class="stat-label">阅读天数</span><strong>${p.days} 天</strong></div>
+          <div class="stat-item"><span class="stat-label">自然日均</span><strong>${esc(p.avg)}</strong></div>
+        </div>
+      </section>
+
+      <section class="section" aria-label="每天读了多久">
+        <div class="sec-head"><h2>每天读了多久</h2><span class="sec-note">${esc(p.unit)}</span></div>
+        <div class="chart">
+          <div class="chart-y" aria-hidden="true"><span>${esc(yMax)}</span><span>0</span></div>
+          <div class="bars" style="--n:${p.bars.length}">${bars}</div>
+        </div>
+        <details class="table-view">
+          <summary>查看数据表</summary>
+          <table><thead><tr><th>时间</th><th>阅读时长</th></tr></thead><tbody>${rows}</tbody></table>
+        </details>
+      </section>
+
+      <div class="two-col">
+        <section aria-label="读得最多">
+          <div class="sec-head"><h2>读得最多</h2></div>
+          <ol class="rank">${rank}</ol>
+        </section>
+        <section aria-label="偏好分类">
+          <div class="sec-head"><h2>偏好分类</h2><span class="sec-note">按阅读时长</span></div>
+          <div class="cats">${cats}</div>
+        </section>
+      </div>
+
+      <section class="section" aria-label="最近想法">
+        <div class="sec-head"><h2>最近想法</h2><button class="link-btn" type="button" data-act="nav" data-v="notes">全部笔记 ›</button></div>
+        <div class="thought-grid">${thoughts}</div>
+      </section>
+    </div>`
+      }
+
+      function shelfHtml() {
+        const filter = state.shelfFilter
+        const books = BOOKS.filter((b) =>
+          filter === 'all' ? true : filter === 'reading' ? b.status === '在读' : b.status === '读完'
+        )
+        const cards = books
+          .map(
+            (
+              b
+            ) => `<button class="book-card" type="button" data-act="book" data-id="${b.id}" aria-label="${esc(b.title)}，${esc(b.author)}，进度 ${b.progress}%，${esc(b.status)}">
+        ${coverHtml(b)}
+        <span class="card-body">
+          <span class="card-title">${esc(b.title)}</span>
+          <span class="card-author">${esc(b.author)}</span>
+          <span class="meter" aria-hidden="true"><i style="width:${b.progress}%"></i></span>
+          <span class="card-meta"><span>${b.progress}% · ${esc(b.status)}</span><span>${esc(b.last)}</span></span>
+        </span>
+      </button>`
+          )
+          .join('')
+        const filterBtns = [
+          ['all', '全部'],
+          ['reading', '在读'],
+          ['done', '读完']
+        ]
+          .map(
+            ([v, label]) =>
+              `<button type="button" data-act="shelf-filter" data-v="${v}" aria-pressed="${filter === v}">${label}</button>`
+          )
+          .join('')
+        return `<div class="view shelf">
+      <header class="view-head">
+        <div>
+          <h1>书架</h1>
+          <p class="sub">5 本电子书 · 1 张有声专辑</p>
+        </div>
+        <div class="seg" role="group" aria-label="筛选书架">${filterBtns}</div>
+      </header>
+      <div class="book-grid">${cards || '<p class="muted">没有符合条件的书。</p>'}</div>
+      <div class="album-row">
+        <span class="album-mark" aria-hidden="true">听</span>
+        <span class="album-main">
+          <span class="album-title">平凡的世界（有声专辑）</span>
+          <span class="album-meta">演播 李野墨 · 听到第 12 集</span>
+        </span>
+      </div>
+    </div>`
+      }
+
+      function allThoughts() {
+        const list = []
+        for (const b of BOOKS) {
+          const d = DETAILS[b.id]
+          if (!d) continue
+          for (const ch of d.chapters)
+            for (const it of ch.items) {
+              if (it.kind === 'thought') list.push({ ...it, chapter: ch.title, book: b })
+            }
+        }
+        return list.sort((a, b) => b.date.localeCompare(a.date))
+      }
+
+      function notesHtml() {
+        const filter = state.noteFilter
+        const groups = []
+        for (const b of BOOKS) {
+          const d = DETAILS[b.id]
+          if (!d) continue
+          const items = []
+          for (const ch of d.chapters)
+            for (const it of ch.items) {
+              if (filter !== 'all' && it.kind !== filter) continue
+              items.push({ ...it, chapter: ch.title })
+            }
+          if (items.length) groups.push({ book: b, items })
+        }
+        const feed = groups
+          .map(({ book: b, items }) => {
+            const list = items
+              .map((it) =>
+                it.kind === 'note'
+                  ? `<article class="note-item">
+            <blockquote>${esc(it.text)}</blockquote>
+            <div class="note-meta"><span>${esc(it.chapter)}</span><span class="sep">·</span><span>${esc(zhDate(it.date))}</span></div>
+          </article>`
+                  : `<article class="note-item is-thought">
+            <div class="thought-box">
+              <span class="tag">想法</span>
+              <p>${esc(it.text)}</p>
+              ${it.abstract ? `<div class="thought-abs">「${esc(it.abstract)}」</div>` : ''}
+            </div>
+            <div class="note-meta"><span>${esc(it.chapter)}</span><span class="sep">·</span><span>${esc(zhDate(it.date))}</span></div>
+          </article>`
+              )
+              .join('')
+            return `<section class="note-group">
+        <button class="note-book" type="button" data-act="book" data-id="${b.id}" aria-label="查看《${esc(b.title)}》的全部笔记">
+          ${coverHtml(b, 'sm')}
+          <span class="note-book-main"><span class="note-book-title">${esc(b.title)}</span><span class="note-book-author">${esc(b.author)}</span></span>
+          <span class="note-book-counts">想法 ${b.review} · 划线 ${b.note} · 书签 ${b.bookmark}</span>
+          <span class="note-book-chev" aria-hidden="true">›</span>
+        </button>
+        <div class="note-items">${list}</div>
+      </section>`
+          })
+          .join('')
+        const filterBtns = [
+          ['all', '全部'],
+          ['thought', '想法'],
+          ['note', '划线']
+        ]
+          .map(
+            ([v, label]) =>
+              `<button type="button" data-act="note-filter" data-v="${v}" aria-pressed="${filter === v}">${label}</button>`
+          )
+          .join('')
+        return `<div class="view notes">
+      <header class="view-head">
+        <div>
+          <h1>笔记</h1>
+          <p class="sub">5 本书 · 想法 16 · 划线 130</p>
+        </div>
+        <div class="seg" role="group" aria-label="筛选笔记">${filterBtns}</div>
+      </header>
+      ${feed || '<p class="muted">还没有这类笔记。</p>'}
+    </div>`
+      }
+
+      function detailHtml(id) {
+        const b = bookById(id)
+        const d = DETAILS[id] || { chapters: [] }
+        const chapters = d.chapters
+          .map(
+            (ch) => `<section class="chapter">
+        <h2>${esc(ch.title)}</h2>
+        ${ch.items
+          .map((it) =>
+            it.kind === 'note'
+              ? `<article class="detail-item hl">
+              <blockquote>${esc(it.text)}</blockquote>
+              <div class="note-meta"><span>${esc(zhDate(it.date))}</span></div>
+            </article>`
+              : `<article class="detail-item">
+              <div class="thought-box">
+                <span class="tag">想法</span>
+                <p>${esc(it.text)}</p>
+                ${it.abstract ? `<div class="thought-abs">「${esc(it.abstract)}」</div>` : ''}
+              </div>
+              <div class="note-meta"><span>${esc(zhDate(it.date))}</span></div>
+            </article>`
+          )
+          .join('')}
+      </section>`
+          )
+          .join('')
+        const review = d.review
+          ? `<div class="book-review">
+          <span class="stars" aria-label="${d.review.star} 星">${'★'.repeat(d.review.star)}${'☆'.repeat(5 - d.review.star)}</span>
+          <p>${esc(d.review.text)}</p>
+          <div class="note-meta"><span>${esc(zhDate(d.review.date))}</span></div>
+        </div>`
+          : ''
+        return `<div class="view detail">
+      <button class="back-btn" type="button" data-act="back"><span aria-hidden="true">‹</span> 返回</button>
+      <header class="detail-head">
+        ${coverHtml(b, 'large')}
+        <div class="detail-info">
+          <h1>${esc(b.title)}</h1>
+          <p class="detail-author">${esc(b.author)} · ${esc(b.category)}</p>
+          <div class="detail-progress">
+            <span class="meter" aria-hidden="true"><i style="width:${b.progress}%"></i></span>
+            <span class="detail-pct">${b.progress}% · ${esc(b.status)} · 最近阅读 ${esc(b.last)}</span>
+          </div>
+          <div class="detail-stats"><span><b>${b.review}</b> 想法</span><span><b>${b.note}</b> 划线</span><span><b>${b.bookmark}</b> 书签</span></div>
+        </div>
+      </header>
+      <div class="detail-body">${chapters}${review}</div>
+    </div>`
+      }
+
+      function connectHtml() {
+        return `<div class="view connect">
+      <div class="connect-art" aria-hidden="true">
+        ${coverHtml(BOOKS[2], '')}${coverHtml(BOOKS[1], '')}${coverHtml(BOOKS[0], '')}
+      </div>
+      <h1>连接微信读书</h1>
+      <p class="lead">在偏好设置里填入微信读书密钥，就能在这个窗口里看到你的阅读统计、书架与进度、划线和想法。</p>
+      <ol class="connect-steps">
+        <li><span class="n">1</span><span>在 <code>weread.qq.com/r/weread-skills</code> 登录后取得密钥，以 <code>wrk-</code> 开头。</span></li>
+        <li><span class="n">2</span><span>打开偏好设置 › 微信读书，填入并保存。</span></li>
+      </ol>
+      <button class="btn" type="button" data-act="prefs">打开偏好设置</button>
+      <div class="connect-points">
+        只读取个人阅读数据，不导入、不推荐、不看好友动态。<br>
+        密钥由主进程用系统钥匙串加密保存，窗口和笔记库都读不到。<br>
+        阅读数据缓存在这台 Mac 上，不写进笔记库。
+      </div>
+    </div>`
+      }
+
+      /* ── Rendering ──────────────────────────────────────────────────────── */
+
+      function renderNowList() {
+        const list = BOOKS.filter((b) => b.status === '在读')
+        $('nowList').innerHTML = list
+          .map(
+            (
+              b
+            ) => `<button class="now-item" type="button" data-act="book" data-id="${b.id}" aria-label="${esc(b.title)}，进度 ${b.progress}%">
+        ${coverHtml(b, 'mini')}
+        <span class="now-main"><span class="now-title">${esc(b.title)}</span><span class="meter"><i style="width:${b.progress}%"></i></span></span>
+        <span class="now-pct">${b.progress}%</span>
+      </button>`
+          )
+          .join('')
+      }
+
+      function keyStateHtml() {
+        if (!state.savedKey)
+          return '<p class="field-help" style="margin-top:12px">还没有填写密钥。这个窗口会显示「连接微信读书」页面。</p>'
+        return `<div class="key-state">
+      <span>已保存</span><span class="masked">wrk-••••••••••••</span><span class="grow"></span>
+      <span class="muted">主进程持有</span>
+      <button type="button" data-act="remove-key">移除</button>
+    </div>`
+      }
+
+      function renderMain() {
+        const connect = state.status === 'empty'
+        const key = connect ? 'connect' : state.book ? 'detail:' + state.book : state.tab
+        let html
+        if (connect) html = connectHtml()
+        else if (state.book) html = detailHtml(state.book)
+        else if (state.tab === 'shelf') html = shelfHtml()
+        else if (state.tab === 'notes') html = notesHtml()
+        else html = overviewHtml()
+
+        $('notice').innerHTML = connect ? '' : noticeHtml()
+        const wrap = $('viewWrap')
+        wrap.innerHTML = html
+        const view = wrap.firstElementChild
+        const changed = key !== state.lastKey
+        if (changed) {
+          if (state.lastKey !== '') {
+            view.classList.add('is-entering')
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => view.classList.remove('is-entering'))
+            )
+          }
+          $('main').scrollTop = 0
+        }
+        state.lastKey = key
+      }
+
+      function render() {
+        document.documentElement.dataset.theme = state.theme
+        document.body.dataset.status = state.status
+        $('appWindow').dataset.status = state.status
+
+        // Titlebar refresh state.
+        const rb = $('refreshBtn')
+        rb.classList.toggle('spinning', state.refreshing)
+        rb.disabled = state.refreshing || state.status === 'empty'
+
+        // Sidebar: active nav, connection status.
+        const activeNav = state.book ? state.returnTab : state.tab
+        document.querySelectorAll('[data-nav]').forEach((el) => {
+          const on = el.dataset.nav === activeNav && state.status !== 'empty'
+          el.classList.toggle('active', on)
+          if (on) el.setAttribute('aria-current', 'page')
+          else el.removeAttribute('aria-current')
+        })
+        const meta = statusMeta()
+        $('statusDot').className = 'dot ' + meta.kind
+        $('statusTitle').textContent = meta.title
+        $('statusSub').textContent = meta.sub
+
+        renderMain()
+
+        // Preferences modal.
+        $('prefsBackdrop').classList.toggle('open', state.prefsOpen)
+        $('keyState').innerHTML = keyStateHtml()
+        if (state.prefsOpen) {
+          const input = $('keyInput')
+          input.placeholder = state.savedKey ? '更换密钥：输入新的 wrk- 密钥' : 'wrk-…'
+        }
+
+        $('entryDemo').classList.toggle('open', state.entries)
+        $('entryDemo').setAttribute('aria-hidden', String(!state.entries))
+
+        // Prototype controls.
+        $('themeBtn').textContent = state.theme === 'dark' ? '浅色' : '深色'
+        document.querySelectorAll('.proto [data-act]').forEach((el) => {
+          const act = el.dataset.act
+          if (act === 'status')
+            el.setAttribute('aria-pressed', String(el.dataset.v === state.status))
+          else if (act === 'theme') el.setAttribute('aria-pressed', String(state.theme === 'dark'))
+          else if (act === 'entries') el.setAttribute('aria-pressed', String(state.entries))
+        })
+      }
+
+      let toastTimer
+      function toast(text) {
+        const el = $('toast')
+        el.textContent = text
+        el.classList.add('show')
+        clearTimeout(toastTimer)
+        toastTimer = setTimeout(() => el.classList.remove('show'), 1900)
+      }
+
+      function openPrefs() {
+        state.prefsOpen = true
+        $('keyInput').value = ''
+        render()
+        $('keyInput').focus()
+      }
+      function closePrefs() {
+        state.prefsOpen = false
+        render()
+      }
+      function saveKey() {
+        const input = $('keyInput')
+        const value = input.value.trim()
+        if (!value) {
+          toast('请先填入 wrk- 开头的密钥')
+          input.focus()
+          return
+        }
+        if (!value.startsWith('wrk-')) {
+          toast('微信读书密钥以 wrk- 开头')
+          input.focus()
+          return
+        }
+        state.savedKey = true
+        input.value = ''
+        if (state.status === 'empty' || state.status === 'auth') {
+          state.status = 'normal'
+          state.updated = '刚刚'
+        }
+        render()
+        toast('已保存 · 密钥由主进程持有，窗口读不到')
+      }
+      function removeKey() {
+        state.savedKey = false
+        state.status = 'empty'
+        state.book = null
+        render()
+        toast('密钥已移除')
+      }
+
+      function openBook(id) {
+        if (!state.book) state.returnTab = state.tab
+        state.book = id
+        render()
+      }
+      function back() {
+        state.book = null
+        state.tab = state.returnTab
+        render()
+      }
+
+      function refresh() {
+        if (state.refreshing) return
+        if (state.status === 'empty' || state.status === 'auth') {
+          openPrefs()
+          return
+        }
+        if (state.status === 'offline') {
+          toast('连不上微信读书 · 仍显示 12月27日 18:02 的缓存')
+          return
+        }
+        if (state.status === 'schema') {
+          toast('数据格式和预期不同 · 已保留上次的数据')
+          return
+        }
+        state.refreshing = true
+        render()
+        setTimeout(() => {
+          state.refreshing = false
+          state.updated = '刚刚'
+          render()
+          toast('已刷新')
+        }, 650)
+      }
+
+      document.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-act]')
+        if (el) {
+          const act = el.dataset.act
+          if (act === 'nav') {
+            if (state.status === 'empty') {
+              openPrefs()
+              return
+            }
+            state.book = null
+            state.tab = el.dataset.v
+            render()
+          } else if (act === 'book') {
+            if (state.status !== 'empty') openBook(el.dataset.id)
+          } else if (act === 'back') {
+            back()
+          } else if (act === 'period') {
+            state.period = el.dataset.v
+            render()
+          } else if (act === 'shelf-filter') {
+            state.shelfFilter = el.dataset.v
+            render()
+          } else if (act === 'note-filter') {
+            state.noteFilter = el.dataset.v
+            render()
+          } else if (act === 'status') {
+            state.status = el.dataset.v
+            state.savedKey = state.status !== 'empty'
+            if (state.status === 'empty') state.book = null
+            render()
+          } else if (act === 'theme') {
+            state.theme = state.theme === 'dark' ? 'light' : 'dark'
+            render()
+          } else if (act === 'prefs') {
+            openPrefs()
+          } else if (act === 'entries') {
+            state.entries = !state.entries
+            render()
+          } else if (act === 'close-prefs') {
+            closePrefs()
+          } else if (act === 'save-key') {
+            saveKey()
+          } else if (act === 'remove-key') {
+            removeKey()
+          } else if (act === 'refresh') {
+            refresh()
+          }
+          return
+        }
+        if (e.target === $('prefsBackdrop')) closePrefs()
+      })
+      $('keyInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') saveKey()
+      })
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return
+        if (state.prefsOpen) closePrefs()
+        else if (state.entries) {
+          state.entries = false
+          render()
+        } else if (state.book) back()
+      })
+
+      /* Bar hover and keyboard tooltip. */
+      const tip = $('tip')
+      function showTip(slot) {
+        tip.textContent = slot.dataset.tip
+        const r = slot.getBoundingClientRect()
+        tip.style.left = '0px'
+        tip.style.top = '0px'
+        const t = tip.getBoundingClientRect()
+        const left = Math.min(
+          Math.max(8, r.left + r.width / 2 - t.width / 2),
+          window.innerWidth - t.width - 8
+        )
+        tip.style.left = Math.round(left) + 'px'
+        tip.style.top = Math.round(r.top - t.height - 6) + 'px'
+      }
+      function hideTip() {
+        tip.textContent = ''
+        tip.style.left = '-9999px'
+      }
+      hideTip()
+      document.addEventListener('mouseover', (e) => {
+        const s = e.target.closest && e.target.closest('.slot')
+        if (s) showTip(s)
+      })
+      document.addEventListener('mouseout', (e) => {
+        if (e.target.closest && e.target.closest('.slot')) hideTip()
+      })
+      document.addEventListener('focusin', (e) => {
+        const s = e.target.closest && e.target.closest('.slot')
+        if (s) showTip(s)
+      })
+      document.addEventListener('focusout', (e) => {
+        if (e.target.closest && e.target.closest('.slot')) hideTip()
+      })
+      window.addEventListener('scroll', hideTip, true)
+
+      renderNowList()
+      render()
+    </script>
+  </body>
+</html>
