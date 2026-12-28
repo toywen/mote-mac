@@ -1,10 +1,10 @@
-import { mkdtemp, mkdir, lstat, rm, rename } from 'node:fs/promises'
+import { mkdtemp, mkdir, lstat, rm, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { describe, it, expect } from 'vitest'
 import { mergeFolderTimes, type Times, parseChangesPage, parseVaultList } from 'mote-sync-protocol'
-import { parseVaultPath } from '../core/ipc.ts'
+import { parseVaultPath, type VaultPath } from '../core/ipc.ts'
 import { Vault } from './vault.ts'
 
 const times = fc.record({
@@ -122,6 +122,77 @@ describe('folder times', () => {
     } finally {
       vault.close()
       await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('folder entries match the disk after creating, moving and removing their children', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'mote-folder-children-'))
+    const trash = await mkdtemp(join(tmpdir(), 'mote-folder-trash-'))
+    await mkdir(join(root, '.mote'))
+    await writeFile(
+      join(root, '.mote', 'settings.json'),
+      JSON.stringify({ attachmentFolderPath: 'attachments' })
+    )
+    const vault = await Vault.open(root, () => {})
+    let run = 0
+    try {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(fc.constantFrom('note', 'folder', 'attachment', 'rename', 'trash'), {
+            minLength: 1,
+            maxLength: 4
+          }),
+          async (steps) => {
+            const base = parseVaultPath(`run-${run++}`)
+            await vault.createFolder(undefined, base)
+            // Let the watcher settle on the new folder before its children change it.
+            await new Promise((done) => setTimeout(done, 50))
+            const made: VaultPath[] = []
+            let n = 0
+            for (const step of steps) {
+              // Folder mtimes are whole milliseconds: let the clock move before the change.
+              await new Promise((done) => setTimeout(done, 4))
+              if (step === 'note') {
+                made.push(await vault.createNoteInVault(base, `n${n++}`))
+              } else if (step === 'folder') {
+                made.push(await vault.createFolder(base, `f${n++}`))
+              } else if (step === 'attachment') {
+                const saved = await vault.saveAttachment(
+                  parseVaultPath(`${base}/note.md`),
+                  `a${n++}.png`,
+                  Buffer.from('x')
+                )
+                made.push(saved.path)
+              } else if (!made.length) {
+                made.push(await vault.createNoteInVault(base, `n${n++}`))
+              } else if (step === 'rename') {
+                const from = made.shift()!
+                const name = from.slice(from.lastIndexOf('/') + 1)
+                const dot = name.lastIndexOf('.')
+                const to = parseVaultPath(`${base}/r${n++}${dot > 0 ? name.slice(dot) : ''}`)
+                await vault.renameOrMove(from, to, false)
+                made.push(to)
+              } else {
+                const victim = made.shift()!
+                await vault.trash(victim, (full) => rename(full, join(trash, `${run}-${n++}`)))
+              }
+              for (const entry of vault.info().entries) {
+                const stat = await lstat(join(root, entry.path))
+                expect({ path: entry.path, ctime: entry.ctime, mtime: entry.mtime }).toEqual({
+                  path: entry.path,
+                  ctime: Math.round(stat.birthtimeMs),
+                  mtime: Math.round(stat.mtimeMs)
+                })
+              }
+            }
+          }
+        ),
+        { numRuns: 20 }
+      )
+    } finally {
+      vault.close()
+      await rm(root, { recursive: true, force: true })
+      await rm(trash, { recursive: true, force: true })
     }
   })
 

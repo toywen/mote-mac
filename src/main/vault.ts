@@ -517,6 +517,38 @@ export class Vault {
     }
   }
 
+  // Fresh times from the disk for every folder in the entries above `paths`. Creating, removing
+  // or moving a child changes its folders' mtime, and the watcher reports only the child.
+  private async refreshParents(paths: Iterable<VaultPath>): Promise<boolean> {
+    let changed = false
+    const seen = new Set<VaultPath>()
+    for (const path of paths) {
+      for (
+        let parent = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+        parent;
+        parent = parent.slice(0, Math.max(0, parent.lastIndexOf('/')))
+      ) {
+        let clean: VaultPath
+        try {
+          clean = parseVaultPath(parent)
+        } catch {
+          break
+        }
+        if (seen.has(clean)) continue
+        seen.add(clean)
+        const entry = this.entries.get(clean)
+        if (entry?.kind !== 'folder') continue
+        const times = await this.folderTimesAt(clean)
+        if (!times) continue
+        if (times.ctime !== entry.ctime || times.mtime !== entry.mtime) {
+          this.entries.set(clean, { ...entry, ...times })
+          changed = true
+        }
+      }
+    }
+    return changed
+  }
+
   async countInboundLinks(path: VaultPath): Promise<number> {
     await this.loaded
     const clean = parseVaultPath(path)
@@ -555,6 +587,7 @@ export class Vault {
 
       this.ownWrites.set(candidatePath, hash(Buffer.alloc(0)))
       this.entries.set(candidatePath, await this.fileEntry(candidatePath))
+      await this.refreshParents([candidatePath])
       this.indexFiles()
       this.index.set(candidatePath, '')
       this.notify({
@@ -577,6 +610,7 @@ export class Vault {
 
       this.ownWrites.set(targetPath, hash(data))
       this.entries.set(targetPath, await this.fileEntry(targetPath))
+      await this.refreshParents([targetPath])
       this.indexFiles()
 
       this.notify({
@@ -610,6 +644,7 @@ export class Vault {
       }
 
       await this.folder(candidatePath)
+      await this.refreshParents([candidatePath])
 
       this.indexFiles()
       this.notify({
@@ -662,6 +697,7 @@ export class Vault {
         this.ownWrites.delete(clean)
         removed.push(clean)
       }
+      await this.refreshParents([clean])
       this.indexFiles()
       this.notify({
         dir: this.dir,
@@ -756,6 +792,7 @@ export class Vault {
         }
       }
       this.indexFiles()
+      await this.refreshParents([cleanFrom, cleanTo])
 
       const changedNotes: VaultPath[] = []
       if (updateLinks) {
@@ -1026,6 +1063,8 @@ export class Vault {
         this.entries.set(clean, await this.fileEntry(clean))
         this.indexFiles()
       }
+      // A file created in a folder changes that folder's mtime; an overwrite does not.
+      const foldersChanged = baseHash === null && (await this.refreshParents([clean]))
       if (note) {
         this.ownWrites.set(clean, hash(bytes))
         // A note that is not UTF-8 has no text to index.
@@ -1037,7 +1076,7 @@ export class Vault {
       }
       this.notify({
         dir: this.dir,
-        entries: added ? [...this.entries.values()] : undefined,
+        entries: added || foldersChanged ? [...this.entries.values()] : undefined,
         changed: note ? [clean] : [],
         removed: []
       })
@@ -1130,11 +1169,12 @@ export class Vault {
         this.entries.set(path, await this.fileEntry(path))
         this.indexFiles()
       }
+      const foldersChanged = !current && (await this.refreshParents([path]))
       this.ownWrites.set(path, hash(bytes))
       this.index.set(path, next)
       this.notify({
         dir: this.dir,
-        entries: created ? [...this.entries.values()] : undefined,
+        entries: created || foldersChanged ? [...this.entries.values()] : undefined,
         changed: [path],
         removed: []
       })
