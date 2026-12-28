@@ -14,11 +14,22 @@ export default defineConfig({
   // run side by side and the tests in one file run in order, as before.
   fullyParallel: ci,
   projects: [
-    { name: 'parallel', testIgnore: 'quickCapture.spec.ts', teardown: 'focus' },
+    {
+      name: 'parallel',
+      testIgnore: ['quickCapture.spec.ts', 'sidebarFullScreen.spec.ts', 'links.spec.ts'],
+      teardown: 'focus'
+    },
     // The 随手记 panel hides when it loses focus, and a window another test opens takes the
-    // focus. So these tests run as the teardown of the rest: after all of them, one at a time.
-    // A teardown runs in every shard, so ci.yml leaves it out of all shards but the first.
-    { name: 'focus', testMatch: 'quickCapture.spec.ts', fullyParallel: false }
+    // focus. Full screen needs the app frontmost too: macOS drops the transition when another
+    // app takes focus. The links tests press Cmd+Option+Left, a menu shortcut that only fires
+    // while the app is active. So these tests run as the teardown of the rest: after all of
+    // them, one at a time. A teardown runs in every shard, so ci.yml leaves it out of all
+    // shards but the first.
+    {
+      name: 'focus',
+      testMatch: ['quickCapture.spec.ts', 'sidebarFullScreen.spec.ts', 'links.spec.ts'],
+      fullyParallel: false
+    }
   ],
   // CI uploads playwright-report with test-results when a run fails.
   reporter: ci ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list'

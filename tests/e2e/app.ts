@@ -9,6 +9,9 @@ export function launch(
   const env = { ...process.env, ...extra }
   delete env.ELECTRON_RUN_AS_NODE
   if (!extra.DEEPSEEK_API_KEY) delete env.DEEPSEEK_API_KEY
+  // Test windows run transparent and off-screen (see moteWindow.ts), so a suite beside your
+  // work never takes over your screen. Run with MOTE_E2E_OFFSCREEN=0 to watch them.
+  if (env.MOTE_E2E_OFFSCREEN === undefined) env.MOTE_E2E_OFFSCREEN = '1'
   return electron.launch({ args: ['.', `--user-data-dir=${settings}`], env })
 }
 
