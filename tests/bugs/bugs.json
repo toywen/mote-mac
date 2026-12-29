@@ -263,6 +263,12 @@
       "runner": "vitest",
       "test": "src/main/folderTimes.test.ts",
       "bug": "在文件夹里新建、移动或删除子项后，文件夹条目的修改时间停在旧值"
+    },
+    {
+      "id": "f41e2de",
+      "runner": "vitest",
+      "test": "src/core/weread.test.ts",
+      "bug": "已读完的书在书架里进度显示成「—」或 0%"
     }
   ],
   "excluded": [

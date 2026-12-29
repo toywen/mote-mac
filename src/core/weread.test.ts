@@ -276,7 +276,7 @@ describe('parsers', () => {
     expect(detail.thoughts[0].chapterTitle).toBe('第一章')
   })
 
-  it('a book marked finished reports 100 percent progress', () => {
+  it('f41e2de: a book marked finished reports 100 percent progress', () => {
     const optionalFinish = fc.option(fc.boolean(), { nil: undefined })
     const optionalStatus = fc.option(fc.constantFrom(0, 1), { nil: undefined })
     const optionalProgress = fc.option(fc.integer({ min: 0, max: 100 }), { nil: undefined })
