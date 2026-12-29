@@ -117,36 +117,6 @@ function Cover({
   )
 }
 
-function statusMeta(view: WeReadView | null): { kind: string; title: string; sub: string } {
-  if (!view || !view.hasKey) return { kind: 'idle', title: '尚未连接', sub: '在偏好设置里填写密钥' }
-  if (view.refreshing && !view.data)
-    return { kind: 'ok', title: '正在读取…', sub: '连接到微信读书' }
-  switch (view.status.kind) {
-    case 'ok':
-      return {
-        kind: 'ok',
-        title: '已连接',
-        sub: view.updatedAt ? `${formatDateTime(view.updatedAt)} 更新` : '正在读取…'
-      }
-    case 'offline':
-      return {
-        kind: 'warn',
-        title: '离线',
-        sub: view.updatedAt ? `显示 ${formatDateTime(view.updatedAt)} 的缓存` : '连不上微信读书'
-      }
-    case 'auth':
-      return { kind: 'bad', title: '需要重新连接', sub: '请在偏好设置里填写密钥' }
-    case 'schema':
-      return {
-        kind: 'warn',
-        title: '接口变化',
-        sub: view.data ? '保留上次数据' : '读不到数据'
-      }
-    default:
-      return { kind: 'warn', title: '微信读书出错', sub: view.data ? '保留上次数据' : '稍后再试' }
-  }
-}
-
 function errorText(kind: string, message?: string): string {
   if (kind === 'offline') return '连不上微信读书，检查网络后再试。'
   if (kind === 'auth') return '连接已失效，请在偏好设置 › 微信读书 重新填写密钥。'
@@ -155,7 +125,13 @@ function errorText(kind: string, message?: string): string {
   return message || '微信读书返回了错误。'
 }
 
-export function ReadingApp({ onOpenSettings }: { onOpenSettings: () => void }): React.JSX.Element {
+export function ReadingApp({
+  onOpenSettings,
+  rail
+}: {
+  onOpenSettings: () => void
+  rail?: React.ReactNode
+}): React.JSX.Element {
   const [view, setView] = useState<WeReadView | null>(null)
   const [tab, setTab] = useState<Tab>('overview')
   const [period, setPeriod] = useState<WeReadPeriod>('weekly')
@@ -231,7 +207,6 @@ export function ReadingApp({ onOpenSettings }: { onOpenSettings: () => void }): 
     })
   }
 
-  const status = statusMeta(view)
   const notice = ((): React.JSX.Element | null => {
     if (!view || !view.hasKey || view.status.kind === 'ok' || view.status.kind === 'no-key')
       return null
@@ -306,6 +281,7 @@ export function ReadingApp({ onOpenSettings }: { onOpenSettings: () => void }): 
       </header>
 
       <div className="rw-body">
+        {rail}
         <aside className="rw-side">
           <div className="rw-brand">
             <span className="rw-seal" aria-hidden="true">
@@ -368,17 +344,6 @@ export function ReadingApp({ onOpenSettings }: { onOpenSettings: () => void }): 
               ))}
             </section>
           )}
-
-          <div className="rw-side-foot">
-            <div className="rw-status">
-              <span className={`rw-dot ${status.kind}`} aria-hidden="true" />
-              <div>
-                <strong>{status.title}</strong>
-                <span>{status.sub}</span>
-              </div>
-            </div>
-            <p>不把阅读数据写进笔记库</p>
-          </div>
         </aside>
 
         <main className="rw-main">

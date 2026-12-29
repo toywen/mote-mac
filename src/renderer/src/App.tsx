@@ -621,8 +621,7 @@ function App(): React.JSX.Element {
     >
       {vault && readingActive ? (
         <div className="reading-frame">
-          {appRail}
-          <ReadingApp onOpenSettings={() => setSettingsPage('weread')} />
+          <ReadingApp rail={appRail} onOpenSettings={() => setSettingsPage('weread')} />
         </div>
       ) : (
         <>

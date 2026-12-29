@@ -1977,16 +1977,6 @@ svg.lucide {
   display: flex;
 }
 
-.reading-frame > .app-rail {
-  height: 100%;
-  /* 阅读视图自己的标题栏是 46px，按钮从它下面开始，和「笔记」模式里对齐。 */
-  padding-top: 52px;
-  background: var(--sidebar);
-  /* 标题栏左边这一小条也能拖窗口；按钮自己声明 no-drag。 */
-  -webkit-app-region: drag;
-  app-region: drag;
-}
-
 .reading-frame > .rw-app {
   flex: 1;
   min-width: 0;
