@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
 import {
   buildBookDetail,
   classifyGatewayResponse,
@@ -273,5 +274,38 @@ describe('parsers', () => {
     })
     expect(detail.highlights[0].chapterTitle).toBe('第一章')
     expect(detail.thoughts[0].chapterTitle).toBe('第一章')
+  })
+
+  it('a book marked finished reports 100 percent progress', () => {
+    const optionalFinish = fc.option(fc.boolean(), { nil: undefined })
+    const optionalStatus = fc.option(fc.constantFrom(0, 1), { nil: undefined })
+    const optionalProgress = fc.option(fc.integer({ min: 0, max: 100 }), { nil: undefined })
+    fc.assert(
+      fc.property(
+        optionalFinish,
+        fc.boolean(),
+        optionalStatus,
+        optionalProgress,
+        (shelfFinish, notebookAbsent, markedStatus, readingProgress) => {
+          const shelf = parseShelf({
+            books: [{ bookId: 'b1', title: '书', finishReading: shelfFinish }]
+          }).books
+          const notebooks = parseNotebooks({
+            hasMore: 0,
+            books: notebookAbsent
+              ? []
+              : [{ bookId: 'b1', book: { title: '书' }, readingProgress, markedStatus }]
+          }).books
+          const [book] = mergeBooks(shelf, notebooks)
+          const notebook = notebookAbsent ? undefined : { markedStatus, readingProgress }
+          const finished =
+            shelfFinish === true ||
+            notebook?.markedStatus === 1 ||
+            notebook?.readingProgress === 100
+          expect(book.finishReading).toBe(finished)
+          expect(book.progress).toBe(finished ? 100 : notebook?.readingProgress)
+        }
+      )
+    )
   })
 })

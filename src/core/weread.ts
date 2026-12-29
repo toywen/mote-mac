@@ -233,7 +233,12 @@ export function mergeBooks(shelf: WeReadBook[], notebooks: WeReadBook[]): WeRead
   const finished = (book: WeReadBook): boolean =>
     book.finishReading === true || book.markedStatus === 1 || book.progress === 100
   return [...byId.values()]
-    .map((book) => ({ ...book, finishReading: finished(book) }))
+    .map((book) => {
+      const done = finished(book)
+      // The shelf marks a finished book but carries no percentage, and the notebook overview can
+      // leave readingProgress out or report 0. A finished book is 100%, like its 「读完」 status.
+      return { ...book, finishReading: done, progress: done ? 100 : book.progress }
+    })
     .sort((a, b) => {
       if (Boolean(a.isTop) !== Boolean(b.isTop)) return a.isTop ? -1 : 1
       if (a.readUpdateTime !== undefined || b.readUpdateTime !== undefined) {
