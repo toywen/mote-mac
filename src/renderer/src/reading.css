@@ -761,19 +761,24 @@ button.rw-rank-row:active {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rw-book-progress {
-  display: flex;
+.rw-book-tag {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
   margin-top: 6px;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
 }
-.rw-book-progress .rw-meter {
-  flex: 1;
-  margin-top: 0;
+.rw-book-tag.reading {
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+.rw-book-tag.done {
+  color: var(--muted);
+  background: var(--selected);
 }
 .rw-book-meta {
   color: var(--t3);

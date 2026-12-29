@@ -796,15 +796,8 @@ function Shelf({
               <Cover title={book.title} author={book.author} id={book.bookId} />
               <span className="rw-book-title">{book.title}</span>
               <span className="rw-book-author">{book.author ?? '未知作者'}</span>
-              <span className="rw-book-progress">
-                <span className="rw-meter">
-                  <i
-                    style={{
-                      width: `${Math.min(100, Math.max(0, book.progress ?? 0))}%`
-                    }}
-                  />
-                </span>
-                <span>{book.progress !== undefined ? `${book.progress}%` : '—'}</span>
+              <span className={`rw-book-tag ${book.finishReading ? 'done' : 'reading'}`}>
+                {book.finishReading ? '读完' : '在读'}
               </span>
               <span className="rw-book-meta">
                 {book.noteCount} 划线 · {book.reviewCount} 想法
