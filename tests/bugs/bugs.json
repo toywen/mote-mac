@@ -269,6 +269,12 @@
       "runner": "vitest",
       "test": "src/core/weread.test.ts",
       "bug": "已读完的书在书架里进度显示成「—」或 0%"
+    },
+    {
+      "id": "43e62bc",
+      "runner": "playwright",
+      "test": "tests/e2e/sidebarResize.spec.ts",
+      "bug": "侧栏加上 34px 应用栏后笔记区变窄，默认宽度下搜索、排序、定位和新建文件夹按钮被收进「更多」菜单"
     }
   ],
   "excluded": [

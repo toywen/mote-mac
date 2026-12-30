@@ -1,0 +1,48 @@
+diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
+index 23c2c05..df34e24 100644
+--- a/src/renderer/src/assets/main.css
++++ b/src/renderer/src/assets/main.css
+@@ -275,9 +275,6 @@ body {
+ 
+ .layout {
+   --sidebar-width: 248px;
+-  /* The rail sits beside the notes sidebar; the sidebar's total width adds it, so the notes
+-     content keeps its chosen width. */
+-  --app-rail-width: 34px;
+   display: flex;
+   height: 100%;
+   width: 100%;
+@@ -299,10 +296,9 @@ body {
+ }
+ 
+ .pane.sidebar {
+-  --sidebar-total-width: calc(var(--sidebar-width) + var(--app-rail-width));
+-  width: min(var(--sidebar-total-width), 45vw);
+-  min-width: min(var(--sidebar-total-width), 45vw);
+-  max-width: min(var(--sidebar-total-width), 45vw);
++  width: min(var(--sidebar-width), 45vw);
++  min-width: min(var(--sidebar-width), 45vw);
++  max-width: min(var(--sidebar-width), 45vw);
+   flex-shrink: 0;
+   height: 100%;
+   overflow: hidden;
+@@ -322,7 +318,7 @@ body {
+ }
+ 
+ .layout.sidebar-hidden .pane.sidebar {
+-  margin-left: calc(-1 * min(var(--sidebar-total-width), 45vw));
++  margin-left: calc(-1 * min(var(--sidebar-width), 45vw));
+   opacity: 0;
+   visibility: hidden;
+   pointer-events: none;
+@@ -1925,8 +1921,8 @@ svg.lucide {
+ }
+ 
+ .app-rail {
+-  width: var(--app-rail-width);
+-  flex: 0 0 var(--app-rail-width);
++  width: 34px;
++  flex: 0 0 34px;
+   display: flex;
+   flex-direction: column;
+   align-items: center;

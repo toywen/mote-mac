@@ -62,7 +62,7 @@ test('sidebar divider can be dragged, reset on double click, and adjusted with a
   }
 })
 
-test('beb370a: at any sidebar width the vault name stays readable and every header button can be clicked', async () => {
+test('43e62bc: beb370a at any sidebar width the vault name stays readable and every header button can be clicked', async () => {
   test.slow()
   const info = test.info()
   const app = await launch(info.outputPath('settings'))
