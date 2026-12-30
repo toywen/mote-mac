@@ -6,13 +6,15 @@ import { launch, openVault } from './app'
 
 const fixture = 'tests/fixtures/vaults/preview'
 
-// A property in the real window tries a few inputs. Shrinking stops in time for the test's 30 s
-// limit, and a run too slow to try them all fails instead of passing on fewer.
+// A property in the real window tries a few inputs. Shrinking stops in time for the test's limit,
+// and a run too slow to try them all fails instead of passing on fewer. The diagram properties
+// call test.slow() and pass a longer limit: on a slow CI runner they can take over 20 s.
 const runs = (
-  numRuns: number
+  numRuns: number,
+  interruptAfterTimeLimit = 20_000
 ): { numRuns: number; interruptAfterTimeLimit: number; markInterruptAsFailure: boolean } => ({
   numRuns,
-  interruptAfterTimeLimit: 20_000,
+  interruptAfterTimeLimit,
   markInterruptAsFailure: true
 })
 
@@ -451,6 +453,7 @@ async function clickLine(
 }
 
 test('614bafc: a click on any line of a note with diagrams puts the cursor on that line', async () => {
+  test.slow()
   const { app, window } = await start('行内')
   try {
     const editor = await openNote(window, '行内')
@@ -475,7 +478,7 @@ test('614bafc: a click on any line of a note with diagrams puts the cursor on th
           expect(cursor).toBe(clicked)
         }
       ),
-      runs(15)
+      runs(15, 45_000)
     )
   } finally {
     await app.close()
@@ -483,6 +486,7 @@ test('614bafc: a click on any line of a note with diagrams puts the cursor on th
 })
 
 test('after the scheme changes, even while diagrams draw, a click on any line puts the cursor on that line', async () => {
+  test.slow()
   const { app, window } = await start('行内')
   try {
     const editor = await openNote(window, '行内')
@@ -528,7 +532,7 @@ test('after the scheme changes, even while diagrams draw, a click on any line pu
           expect(cursor).toBe(clicked)
         }
       ),
-      runs(8)
+      runs(8, 45_000)
     )
   } finally {
     await app.close()
@@ -547,6 +551,7 @@ const flowchart = fc.record({
 })
 
 test('1e88121: in either scheme, nothing in a diagram casts a shadow', async () => {
+  test.slow()
   const { app, window } = await start('行内')
   try {
     const editor = await openNote(window, '行内')
@@ -582,7 +587,7 @@ test('1e88121: in either scheme, nothing in a diagram casts a shadow', async () 
           expect(shadows).toEqual([])
         }
       ),
-      runs(10)
+      runs(10, 45_000)
     )
   } finally {
     await app.close()
@@ -613,6 +618,7 @@ function staleDiagrams(): string[] {
 }
 
 test('diagrams take the colors and font chosen last, even when they change while diagrams draw', async () => {
+  test.slow()
   const { app, window } = await start('行内')
   try {
     const editor = await openNote(window, '行内')
@@ -658,7 +664,7 @@ test('diagrams take the colors and font chosen last, even when they change while
           await expect.poll(() => window.evaluate(staleDiagrams)).toEqual([])
         }
       ),
-      runs(8)
+      runs(8, 45_000)
     )
   } finally {
     await app.close()
