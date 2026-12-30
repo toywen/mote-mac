@@ -21,7 +21,8 @@ test('sidebar divider can be dragged, reset on double click, and adjusted with a
 
     const currentWidth = async (): Promise<number> =>
       Math.round((await sidebar.boundingBox())!.width)
-    expect(await currentWidth()).toBe(248)
+    // 248px is the notes sidebar itself; the 34px app rail sits beside it.
+    expect(await currentWidth()).toBe(282)
 
     // Drag right by 80px
     const sepBox = (await resizer.boundingBox())!
@@ -31,26 +32,26 @@ test('sidebar divider can be dragged, reset on double click, and adjusted with a
     await window.mouse.down()
     await window.mouse.move(startX + 80, startY)
     await window.mouse.up()
-    await expect.poll(currentWidth).toBe(328)
+    await expect.poll(currentWidth).toBe(362)
 
     // Keyboard adjustment (ArrowLeft decreases by 12px)
     await resizer.focus()
     await window.keyboard.press('ArrowLeft')
-    await expect.poll(currentWidth).toBe(316)
+    await expect.poll(currentWidth).toBe(350)
 
-    // Double click resets to default 248px
+    // Double click resets to the default 248px notes sidebar plus the 34px rail
     const updatedSepBox = (await resizer.boundingBox())!
     await window.mouse.dblclick(
       updatedSepBox.x + updatedSepBox.width / 2,
       updatedSepBox.y + updatedSepBox.height / 2
     )
-    await expect.poll(currentWidth).toBe(248)
+    await expect.poll(currentWidth).toBe(282)
 
     // Drag to 300px, then hide sidebar hides resizer too
     const resetSepBox = (await resizer.boundingBox())!
     await window.mouse.move(resetSepBox.x + resetSepBox.width / 2, startY)
     await window.mouse.down()
-    await window.mouse.move(resetSepBox.x + resetSepBox.width / 2 + 52, startY)
+    await window.mouse.move(resetSepBox.x + resetSepBox.width / 2 + 18, startY)
     await window.mouse.up()
     await expect.poll(currentWidth).toBe(300)
 
@@ -75,6 +76,7 @@ test('beb370a: at any sidebar width the vault name stays readable and every head
     const resizer = window.getByRole('separator', { name: '调整侧栏宽度' })
     const name = window.locator('.vault-name-text')
     const width = async (): Promise<number> => Math.round((await sidebar.boundingBox())!.width)
+    const railWidth = 34
     const buttons = ['搜索', '更改排序方式', '定位当前笔记', '新建笔记', '新建文件夹']
     // What each button that folds away is called in the ⋯ menu. 新建笔记 never folds.
     const inMenu: Record<string, RegExp> = {
@@ -117,7 +119,8 @@ test('beb370a: at any sidebar width the vault name stays readable and every head
           await resizer.focus()
           for (let i = 0; i < 8; i++) await window.keyboard.press('Shift+ArrowLeft')
           for (let i = 0; i < steps; i++) await window.keyboard.press('ArrowRight')
-          const target = Math.min(460, 180 + 12 * steps)
+          // --sidebar-width is the notes width; the rail adds 34px to the box.
+          const target = Math.min(460, 180 + 12 * steps) + railWidth
           await expect.poll(width).toBe(target)
 
           // Away from the sidebar its buttons are hidden, and the name shows whole, or cut

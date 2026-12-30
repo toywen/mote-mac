@@ -14,7 +14,7 @@
 | 窗口导航与协议响应 | `753ba14-navigate`、`753ba14-open`、`753ba14-headers`、`bbc644b` | 只能通过 `createMoteWindow` 创建窗口，它固定 preload、sandbox、contextIsolation 和导航守卫；lint 禁止别处 `new BrowserWindow` 或写 `webPreferences`。`navigation.test.ts` 和 `src/preload/index.test.ts` 检查守卫逻辑。`mote-file` 响应只由 `fileResponse.ts` 构造，成功响应必须带 CSP，所有响应带 nosniff；lint 禁止 `fileProtocol.ts` 直接 `new Response` |
 | 菜单关闭 | `95bfad9`、`63e5f8f` | 菜单都走 `MenuLayer`。lint 禁止别处写 `context-menu-backdrop`；`tools/check-guardrails.mjs` 检查渲染 `context-menu` 的组件都引入 `MenuLayer`；`tests/e2e/dismiss.spec.ts` 检查真实窗口 |
 | 链接和块 id | `7c3fa90` | `npm test` 用 `tools/compare-links.mjs` 对照 Obsidian 导出的链接和子路径位置 |
-| 界面布局和交互 | `03b19e5`、`d183786`、`b0544d3`、`35ab24e`、`2a18bc5`、`559fd5d`、`753ba14-focus`、`92029be-layout`、`614bafc`、`beb370a`、`71780ce`、`1e88121` | `tests/e2e/` 里的性质测试 |
+| 界面布局和交互 | `03b19e5`、`d183786`、`b0544d3`、`35ab24e`、`2a18bc5`、`559fd5d`、`753ba14-focus`、`92029be-layout`、`614bafc`、`beb370a`、`71780ce`、`1e88121` | `tests/e2e/` 里的性质测试；`tools/check-guardrails.mjs` 检查侧栏 `.pane.sidebar` 总宽把应用栏宽度加在 `--sidebar-width` 外面，增删应用栏不会挤窄笔记侧栏 |
 | 嵌入笔记焦点 | `ef4ac34`、`ef32746` | `embeds.test.ts` 的性质测试 |
 | 自动保存、同步、更新器 | `6470412`、`0981906` | 各自的性质测试 |
 
